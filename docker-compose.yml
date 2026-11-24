@@ -1,8 +1,7 @@
-name: clipping-studio
 services:
   db:
     image: mariadb:11
-    container_name: db
+    container_name: clipping-db
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -23,7 +22,7 @@ services:
 
   backend:
     image: ghcr.io/yudeka-eureka/clipping-studio-backend:latest
-    container_name: app
+    container_name: clipping-app
     restart: unless-stopped
     env_file:
       - .env
@@ -46,7 +45,7 @@ services:
 
   frontend:
     image: ghcr.io/yudeka-eureka/clipping-studio-frontend:latest
-    container_name: webserver
+    container_name: clipping-webserver
     restart: unless-stopped
     ports:
       - "18080:80"
@@ -59,7 +58,7 @@ services:
 
   watchtower:
     image: containrrr/watchtower
-    container_name: watcher
+    container_name: clipping-watcher
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
