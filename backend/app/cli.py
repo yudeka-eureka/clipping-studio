@@ -196,10 +196,12 @@ async def cmd_doctor(args) -> None:
     disk = system.disk_info(store.dir(""))
     disk_status = system.disk_status(disk["free_gb"])
     db_health = database_preparation.check_database_health()
+    ytdlp_cookies = pipeline.ytdlp_cookies_info()
     info = {
         "ffmpeg": media.FFMPEG, "subtitles_supported": media.SUBTITLES_SUPPORTED,
         "face_tracking": facetrack.available(),
         "database": db_health,
+        "ytdlp_cookies": ytdlp_cookies,
         "provider": analysis.provider(), "model": analysis.model_name(),
         "providers": {n: {"label": spec["label"], "video": spec["video"],
                           "key": bool(os.environ.get(spec["env"], "").strip()),
@@ -232,6 +234,8 @@ async def cmd_doctor(args) -> None:
         f"{mark(not info['media_host_missing'])} hosting video      {info['media_host']}"
         + (f" (kurang: {', '.join(info['media_host_missing'])})" if info["media_host_missing"] else ""),
         f"{mark(info['disk_status'] == 'ok')} disk               {info['disk']['free_gb']:.2f} GB bebas / {info['disk']['total_gb']:.2f} GB ({info['disk_status']})",
+        f"{mark(ytdlp_cookies['configured'])} cookies YouTube    "
+        + (ytdlp_cookies["detail"] if ytdlp_cookies["configured"] else f"belum diatur ({ytdlp_cookies['detail']})"),
         f"  data               {info['data_dir']} ({info['jobs']} proyek)",
         f"  batas unduh        maks {info['max_filesize_mb']} MB, durasi {info['max_duration_minutes']} menit",
     ])
@@ -500,7 +504,8 @@ async def cmd_publish_status(args) -> None:
 SETTABLE = ["AI_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
             "OPENAI_API_KEY", "OPENAI_MODEL", "WHISPER_MODEL", "WHISPER_LANGUAGE", "BUFFER_API_KEY",
             "MEDIA_HOST", *mediahost.FIELDS["cloudinary"], *mediahost.FIELDS["r2"],
-            "MAX_FILESIZE_MB", "MAX_DURATION_MINUTES", "ALLOWED_DOMAINS"]
+            "MAX_FILESIZE_MB", "MAX_DURATION_MINUTES", "ALLOWED_DOMAINS",
+            "YTDLP_COOKIES_FILE", "YTDLP_COOKIES_FROM_BROWSER", "YTDLP_COOKIES"]
 
 
 def _set_env(name: str, value: str) -> None:
@@ -522,7 +527,7 @@ async def cmd_config(args) -> None:
             fail("Nilai kosong.", args)
         _set_env(name, value)
     hint = lambda v: (f"…{v[-4:]}" if v else "")  # noqa: E731
-    secrets = {"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BUFFER_API_KEY", *mediahost.SECRET_FIELDS}
+    secrets = {"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BUFFER_API_KEY", "YTDLP_COOKIES", *mediahost.SECRET_FIELDS}
     data = {n: (hint(os.environ.get(n, "")) if n in secrets else os.environ.get(n, "")) for n in SETTABLE}
     emit(args, {"env_file": str(ENV_FILE), "values": data},
          "\n".join(f"{n:<26} {v or '(kosong)'}" for n, v in data.items()))

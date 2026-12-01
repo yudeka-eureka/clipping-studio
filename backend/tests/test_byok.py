@@ -57,3 +57,27 @@ def test_gemini_list_models_filters_unavailable_models(monkeypatch):
     assert "gemini-2.5-flash-lite" not in models
     assert "gemini-2.5-pro" not in models
     assert "embedding-001" not in models
+    fake_client.models.generate_content.assert_not_called()
+
+
+def test_gemini_list_models_propagates_errors(monkeypatch):
+    import pytest
+
+    fake_client = MagicMock()
+    fake_client.models.list.side_effect = RuntimeError("API key not valid")
+    monkeypatch.setattr(gemini, "client", lambda key: fake_client)
+
+    with pytest.raises(RuntimeError, match="API key not valid"):
+        gemini.list_models("bad-key")
+
+
+def test_api_models_reports_actual_provider_label_on_error(monkeypatch):
+    from starlette.testclient import TestClient
+
+    monkeypatch.setattr(main.analysis, "list_models", lambda name, key: (_ for _ in ()).throw(RuntimeError("connection failed")))
+    client = TestClient(main.app)
+    res = client.get("/api/models?provider=openai", headers={"X-AI-Provider": "openai", "X-AI-Key": "sk-test"})
+
+    assert res.status_code == 400
+    assert "OpenAI" in res.json()["detail"]
+    assert "Gemini API" not in res.json()["detail"]

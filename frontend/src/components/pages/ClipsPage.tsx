@@ -99,7 +99,7 @@ export function ClipsPage() {
     setAnchor("speaker1");
     setInMs(Math.round(selectedClip.start * 1000));
     setOutMs(Math.round(selectedClip.end * 1000));
-    toast.info("Pengaturan klip dikembalikan ke default.");
+    toast.info(t.clips.toastReset);
   };
 
   const handleRerender = async () => {
@@ -124,11 +124,11 @@ export function ClipsPage() {
         target_clip_ids: [selectedClip.id],
       });
 
-      toast.success(`Klip dirender ulang`, {
-        description: `${formatTimecode(inMs)} → ${formatTimecode(outMs)} (${aspect})`,
+      toast.success(t.clips.toastRerendered, {
+        description: `${formatTimecode(inMs)} -> ${formatTimecode(outMs)} (${aspect})`,
       });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal merender ulang klip.");
+      toast.error(err instanceof Error ? err.message : t.clips.toastRerenderFailed);
     } finally {
       setRendering(false);
     }
@@ -140,11 +140,11 @@ export function ClipsPage() {
     try {
       const downloadUrl = apiJobs.getDownloadAllUrl(activeJob.id);
       window.open(downloadUrl, "_blank");
-      toast.success("Mempersiapkan berkas ZIP", {
-        description: `${clips.length} klip sedang dikemas.`,
+      toast.success(t.clips.toastPreparingZip, {
+        description: t.clips.toastZipDesc.replace("{count}", String(clips.length)),
       });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal mengunduh ZIP.");
+      toast.error(err instanceof Error ? err.message : t.clips.toastZipFailed);
     } finally {
       setTimeout(() => setExporting(false), 1200);
     }
@@ -155,11 +155,11 @@ export function ClipsPage() {
     setPublishing(true);
     try {
       await publishClip(activeJob.id, selectedClip.id, ["buffer"], selectedClip.title);
-      toast.success("Berhasil masuk antrean publikasi", {
-        description: "Klip dikirim ke media sosial melalui Buffer.",
+      toast.success(t.clips.toastPublishQueued, {
+        description: t.clips.toastPublishDesc,
       });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal mengirim ke Buffer.");
+      toast.error(err instanceof Error ? err.message : t.clips.toastPublishFailed);
     } finally {
       setPublishing(false);
     }
@@ -173,18 +173,17 @@ export function ClipsPage() {
           <span className="material-symbols-outlined text-[36px]">video_library</span>
         </div>
         <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
-          Belum Ada Proyek Klip
+          {t.clips.noJob}
         </h2>
         <p className="font-body-md text-body-md text-on-surface-variant max-w-md mt-1 mb-6">
-          Unggah video panjang Anda di Studio untuk membiarkan AI menganalisis dan memotong
-          momen-momen viral secara otomatis.
+          {t.clips.noJobDesc}
         </p>
         <button
           onClick={() => navigate({ to: "/app" })}
           className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-lg text-label-lg font-semibold shadow-md transition-all cursor-pointer"
         >
           <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
-          <span>Buka Studio &amp; Unggah Video</span>
+          <span>{t.clips.openStudio}</span>
         </button>
       </div>
     );
@@ -208,7 +207,7 @@ export function ClipsPage() {
                 <span>Studio</span>
                 <span>/</span>
                 <span className="font-medium text-on-surface truncate max-w-xs sm:max-w-md">
-                  {activeJob.name || `Proyek #${activeJob.id.slice(-6)}`}
+                  {activeJob.name || t.clips.untitledProject.replace("{id}", activeJob.id.slice(-6))}
                 </span>
                 <span>/</span>
                 <span className="text-primary font-medium">{t.clips.generatedClips}</span>
@@ -226,13 +225,16 @@ export function ClipsPage() {
                 ) : activeJob.status === "error" ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-container text-on-error-container font-label-md text-label-md font-medium shadow-xs">
                     <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                    {locale === "id" ? "Gagal" : "Failed"}: {activeJob.error || "Terjadi kesalahan"}
+                    {t.clips.failed}: {activeJob.error || t.clips.errorFallback}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md font-medium shadow-xs">
                     <span className="w-2 h-2 rounded-full bg-primary"></span>
-                    {clips.length} {locale === "id" ? "Klip Dihasilkan" : clips.length === 1 ? "Clip Generated" : "Clips Generated"} •{" "}
-                    {activeJob.options?.aspect || "9:16"} Vertical
+                    {clips.length}{" "}
+                    {clips.length === 1
+                      ? t.clips.clipGeneratedSingular
+                      : t.clips.clipGeneratedPlural}{" "}
+                    • {activeJob.options?.aspect || "9:16"} {t.clips.verticalLabel}
                   </span>
                 )}
               </div>
@@ -281,7 +283,7 @@ export function ClipsPage() {
                   progress_activity
                 </span>
                 <span className="font-title-sm text-title-sm font-semibold text-on-surface">
-                  {activeJob.stage || "Sedang memproses video dengan AI..."}
+                  {activeJob.stage || t.clips.processingWithAi}
                 </span>
               </div>
               <span className="font-mono text-primary font-bold text-sm">
@@ -319,7 +321,7 @@ export function ClipsPage() {
                 </span>
                 <span className="px-2 py-0.5 rounded-sm text-label-sm font-label-sm bg-surface-container-highest text-on-surface-variant font-mono">
                   {selectedClip
-                    ? `${formatTimecode(selectedClip.start * 1000)} — ${formatTimecode(selectedClip.end * 1000)}`
+                    ? `${formatTimecode(selectedClip.start * 1000)} - ${formatTimecode(selectedClip.end * 1000)}`
                     : "00:00.00"}
                 </span>
               </div>
@@ -328,10 +330,8 @@ export function ClipsPage() {
                   <span className="w-2 h-2 rounded-full bg-primary"></span>
                   <span>
                     {selectedClip?.status === "ready"
-                      ? locale === "id"
-                        ? "Siap Dipakai"
-                        : "Rendered Ready"
-                      : selectedClip?.status || (locale === "id" ? "Menganalisis" : "Analyzing")}
+                      ? t.clips.renderedReady
+                      : selectedClip?.status || t.clips.analyzing}
                   </span>
                 </div>
               </div>
@@ -348,13 +348,11 @@ export function ClipsPage() {
                     onPause={() => setPlaying(false)}
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-on-surface-variant p-6 text-center">
-                    <span className="material-symbols-outlined text-[48px] mb-2 text-primary">
+                  <div className="flex flex-col items-center justify-center text-inverse-on-surface/80 p-6 text-center">
+                    <span className="material-symbols-outlined text-[48px] mb-2 text-primary-fixed">
                       movie
                     </span>
-                    <p className="font-medium text-sm">
-                      Pratinjau video akan tersedia setelah proses render.
-                    </p>
+                    <p className="font-medium text-sm">{t.clips.previewAfterRender}</p>
                   </div>
                 )}
 
@@ -475,7 +473,7 @@ export function ClipsPage() {
                     hourglass_empty
                   </span>
                   <p className="font-medium text-sm text-on-surface">
-                    Klip sedang diproses atau belum dibuat.
+                    {t.clips.clipsPendingEmpty}
                   </p>
                 </div>
               ) : (
@@ -531,7 +529,7 @@ export function ClipsPage() {
                               </span>
                             </div>
                             <span className="px-2 py-1 rounded-full bg-primary text-on-primary font-label-sm text-[11px] font-bold shadow-xs">
-                              Clip {index + 1}
+                              {t.clips.clipNumber.replace("{n}", String(index + 1))}
                             </span>
                           </div>
 
@@ -570,7 +568,7 @@ export function ClipsPage() {
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             <span className="px-2 py-0.5 rounded-md bg-secondary-container text-on-secondary-container text-[11px] font-label-sm font-medium">
-                              {clip.status === "ready" ? "Ready" : clip.status}
+                              {clip.status === "ready" ? t.clips.ready : clip.status}
                             </span>
                             <span className="px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant text-[11px] font-label-sm">
                               {formatTimecode(clip.start * 1000)}
@@ -585,7 +583,7 @@ export function ClipsPage() {
                                   className="px-3 py-1.5 rounded-full bg-primary text-on-primary text-label-sm font-label-sm font-medium hover:bg-primary/90 transition-colors inline-block"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  Download
+                                  {t.clips.download}
                                 </a>
                               ) : (
                                 <button
@@ -593,7 +591,7 @@ export function ClipsPage() {
                                   disabled
                                   type="button"
                                 >
-                                  Processing
+                                  {t.clips.processingChip}
                                 </button>
                               )}
                             </div>
@@ -616,7 +614,7 @@ export function ClipsPage() {
                   <div className="flex items-center gap-2">
                     <span className="w-3 h-3 rounded-full bg-primary"></span>
                     <h2 className="font-title-md text-title-md font-bold text-on-surface">
-                      Clip Customizer
+                      {t.clips.customizerTitle}
                     </h2>
                   </div>
                   <span className="text-label-sm font-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-mono">
@@ -625,13 +623,13 @@ export function ClipsPage() {
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
-                    {"Aspect Ratio & Target Platform"}
+                    {t.clips.aspectRatioLabel}
                   </span>
                   <div className="grid grid-cols-2 p-1 rounded-xl bg-surface-container gap-1">
                     {(
                       [
-                        { id: "9:16", icon: "smartphone", label: "9:16 Vertical" },
-                        { id: "1:1", icon: "crop_square", label: "1:1 Square" },
+                        { id: "9:16", icon: "smartphone", label: t.clips.aspectVertical },
+                        { id: "1:1", icon: "crop_square", label: t.clips.aspectSquare },
                       ] as const
                     ).map((a) => (
                       <button

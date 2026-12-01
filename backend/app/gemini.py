@@ -4,7 +4,7 @@ Skema jawaban dan prompt dipakai bersama semua penyedia AI (lihat analysis.py).
 """
 from __future__ import annotations
 
-import concurrent.futures
+import math
 import time
 from pathlib import Path
 from typing import Callable
@@ -13,6 +13,8 @@ from google import genai
 from google.genai import types
 from . import pricing, security
 from .analysis import Analysis, AnalysisError, build_prompt
+
+MODEL_LIST_TIMEOUT_MS = 15_000
 
 # Model atau varian yang sudah tidak tersedia untuk pengguna baru / di-sunset oleh Google
 UNAVAILABLE_PATTERNS = {
@@ -30,9 +32,10 @@ UNAVAILABLE_PATTERNS = {
 
 
 def client(api_key: str) -> genai.Client:
+    # HttpOptions.timeout expects milliseconds, unlike security.ai_timeout_seconds().
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=float(security.ai_timeout_seconds())),
+        http_options=types.HttpOptions(timeout=int(security.ai_timeout_seconds() * 1000)),
     )
 
 
@@ -59,55 +62,54 @@ def _is_model_available(c: genai.Client, model_name: str) -> bool:
 
 
 def list_models(api_key: str) -> list[str]:
-    c = client(api_key)  # simpan referensi: pager membaca halaman berikutnya secara lazy
+    c = client(api_key)
+    list_kwargs = (
+        {"config": types.ListModelsConfig(http_options=types.HttpOptions(timeout=MODEL_LIST_TIMEOUT_MS))}
+        if isinstance(c, genai.Client)
+        else {}
+    )
     raw_names = []
-    try:
-        for m in c.models.list():
-            actions = getattr(m, "supported_actions", None) or []
-            name = (m.name or "").removeprefix("models/")
-            if not ("gemini" in name and (not actions or "generateContent" in actions)):
-                continue
-            # Saring model yang polanya sudah diketahui unavailable/deprecated seperti gemini-2.5-flash
-            if any(pat in name for pat in UNAVAILABLE_PATTERNS):
-                continue
-            raw_names.append(name)
-    except Exception:
-        pass
+    for m in c.models.list(**list_kwargs):
+        actions = getattr(m, "supported_actions", None) or []
+        name = (m.name or "").removeprefix("models/")
+        if not ("gemini" in name and (not actions or "generateContent" in actions)):
+            continue
+        if any(pat in name for pat in UNAVAILABLE_PATTERNS):
+            continue
+        raw_names.append(name)
 
-    unique_candidates = sorted(set(raw_names), reverse=True)
-
-    # Verifikasi ketersediaan kandidat model secara konkuren
-    available = []
+    unique_candidates = sorted(set(raw_names), key=lambda x: (x == "gemini-3.8-flash", x), reverse=True)
     if unique_candidates:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(unique_candidates))) as ex:
-            futures = {ex.submit(_is_model_available, c, m): m for m in unique_candidates}
-            for f in concurrent.futures.as_completed(futures):
-                m = futures[f]
-                try:
-                    if f.result():
-                        available.append(m)
-                except Exception:
-                    pass
+        return unique_candidates
 
-    if available:
-        # Urutkan secara descending dan pastikan gemini-3.8-flash diprioritaskan di atas
-        return sorted(available, key=lambda x: (x == "gemini-3.8-flash", x), reverse=True)
-
-    # Fallback ke daftar model aktif standar jika hasil pencarian kosong atau semua probe gagal
     return ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash"]
 
 
-def upload_video(api_key: str, path: Path, on_state: Callable[[str], None]) -> types.File:
+def upload_video(
+    api_key: str,
+    path: Path,
+    on_state: Callable[[str], None],
+    on_progress: Callable[[float], None] | None = None,
+) -> types.File:
     c = client(api_key)
+    if on_progress:
+        on_progress(0.05)
     on_state("Mengunggah video ke Gemini…")
     f = c.files.upload(file=path, config={"mime_type": "video/mp4"})
+    if on_progress:
+        on_progress(0.20)
     started = time.time()
     while f.state and f.state.name == "PROCESSING":
-        on_state(f"Gemini sedang memproses video ({int(time.time() - started)} dtk)…")
+        elapsed = time.time() - started
+        if on_progress:
+            on_progress(round(0.20 + 0.20 * (1.0 - math.exp(-elapsed / 20.0)), 3))
+        on_state(f"Gemini sedang memproses video ({int(elapsed)} dtk)…")
         time.sleep(3)
         f = c.files.get(name=f.name)
     if f.state and f.state.name == "FAILED":
         raise RuntimeError("Gemini gagal memproses video.")
+    if on_progress:
+        on_progress(0.40)
     return f
 
 

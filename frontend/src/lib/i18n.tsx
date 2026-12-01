@@ -25,6 +25,115 @@ export interface Translations {
     guest: string;
     processing: string;
   };
+  landing: {
+    brandName: string;
+    brandAria: string;
+    navAria: string;
+    mobileNavAria: string;
+    openNavAria: string;
+    navFeatures: string;
+    navHowItWorks: string;
+    navFaq: string;
+    hello: string;
+    signIn: string;
+    openWorkspace: string;
+    startClipping: string;
+    languageLabel: string;
+    heroEyebrow: string;
+    heroTitlePrefix: string;
+    heroTitleHighlight: string;
+    heroTitleSuffix: string;
+    heroLede: string;
+    heroWatch: string;
+    heroNote: string;
+    heroVisualAria: string;
+    heroScreenshotAlt: string;
+    proofLabel: string;
+    proofTags: [string, string, string, string];
+    featuresEyebrow: string;
+    featuresTitlePrefix: string;
+    featuresTitleHighlight: string;
+    featuresLede: string;
+    featuresCards: [
+      { title: string; desc: string },
+      { title: string; desc: string },
+      { title: string; desc: string },
+      { title: string; desc: string },
+    ];
+    transformEyebrow: string;
+    transformTitlePrefix: string;
+    transformTitleHighlight: string;
+    transformLede: string;
+    transformSourceLabel: string;
+    transformSourceDesc: string;
+    transformArrowLine1: string;
+    transformArrowLine2: string;
+    transformOutputsLabel: string;
+    transformOutputs: [string, string, string];
+    transformOutputsDesc: string;
+    stepsEyebrow: string;
+    stepsTitlePrefix: string;
+    stepsTitleHighlight: string;
+    stepsItems: [
+      { title: string; desc: string },
+      { title: string; desc: string },
+      { title: string; desc: string },
+    ];
+    productEyebrow: string;
+    productTitlePrefix: string;
+    productTitleHighlight: string;
+    productLede: string;
+    productBullets: [string, string, string];
+    productImgAlt: string;
+    faqEyebrow: string;
+    faqTitlePrefix: string;
+    faqTitleHighlight: string;
+    faqItems: Array<{ q: string; a: string }>;
+    finalEyebrow: string;
+    finalTitlePrefix: string;
+    finalTitleHighlight: string;
+    finalLede: string;
+    footerTagline: string;
+    footerWorkspace: string;
+    footerOpenApp: string;
+    footerCopyright: string;
+  };
+  auth: {
+    welcomeTitle: string;
+    welcomeBackTitle: string;
+    registerDesc: string;
+    signinDesc: string;
+    signInTab: string;
+    createAccountTab: string;
+    closeModal: string;
+    uniqueHandle: string;
+    emailPlaceholder: string;
+    emailOrUserPlaceholder: string;
+    togglePassword: string;
+    passwordMinHint: string;
+    passwordEnterHint: string;
+    agreePrefix: string;
+    termsOfService: string;
+    and: string;
+    privacyPolicy: string;
+    createFreeAccount: string;
+    signInBtn: string;
+    processingBtn: string;
+    alreadyHaveAccount: string;
+    newToStudio: string;
+    signInLink: string;
+    createAccountLink: string;
+    securityBadge: string;
+    errUsernameRequired: string;
+    errUsernameMin: string;
+    errAgreeTerms: string;
+    errPasswordMin: string;
+    errAuth: string;
+    toastAccountCreated: string;
+    toastWelcomeStudio: string;
+    toastSignedIn: string;
+    toastWelcomeBack: string;
+  };
   header: {
     studio: string;
     pipelineSubtitle: string;
@@ -44,8 +153,18 @@ export interface Translations {
     settings: string;
     signOut: string;
     signIn: string;
+    readyCount: string;
+    failed: string;
+    queued: string;
+    untitledVideo: string;
   };
   upload: {
+    pipelineConfig: string;
+    newProject: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    supportedFormats: string;
+    hwAccelHint: string;
     step1: string;
     step1Title: string;
     tabFile: string;
@@ -53,8 +172,15 @@ export interface Translations {
     dropPrompt: string;
     dropSub: string;
     browseFiles: string;
+    fromWorkstation: string;
+    readyToIngest: string;
+    upTo4k: string;
+    max500mb: string;
+    multiAudio: string;
+    directLinkLabel: string;
     urlPlaceholder: string;
     importUrl: string;
+    gdrivePublic: string;
     step2: string;
     step2Title: string;
     showAdvanced: string;
@@ -89,24 +215,63 @@ export interface Translations {
     removeSilence: string;
     removeSilenceDesc: string;
     viralityThreshold: string;
+    viralityMinimum: string;
     viralityDesc: string;
     viralityLoose: string;
     viralityRecommended: string;
     viralityStrict: string;
     targetPlatform: string;
     smartReframe: string;
+    autoFaceLock: string;
     step3: string;
     step3Title: string;
     clipObjective: string;
+    clipObjectiveTitle: string;
     pacingHeuristic: string;
     strategyTitle: string;
     captionStyleTitle: string;
     instructionsTitle: string;
     instructionsLabel: string;
     instructionsPlaceholder: string;
+    instructionsNote: string;
     captionStyling: string;
     startProcessing: string;
     viewQueue: string;
+    summaryTitle: string;
+    presetPrefix: string;
+    facialTrackingOn: string;
+    durationLabel: string;
+    clipSingular: string;
+    clipPlural: string;
+    estimatedCompute: string;
+    pipelineName: string;
+    processActionsAria: string;
+    uploadingProcessing: string;
+    started: string;
+    toastSelectFile: string;
+    toastUnsupportedExt: string;
+    toastEnterUrl: string;
+    toastUploadSuccess: string;
+    toastUploadDesc: string;
+    toastUploadFailed: string;
+    ratios: {
+      "9:16": { title: string; size: string; note: string; label: string };
+      "16:9": { title: string; size: string; note: string; label: string };
+      "1:1": { title: string; size: string; note: string; label: string };
+      "4:5": { title: string; size: string; note: string; label: string };
+    };
+    strategies: {
+      viral: { title: string; desc: string };
+      tutorial: { title: string; desc: string };
+      story: { title: string; desc: string };
+      humor: { title: string; desc: string };
+    };
+    captionStyles: {
+      hormozi: { label: string; description: string; summary: string };
+      clean: { label: string; description: string; summary: string };
+      cyber: { label: string; description: string; summary: string };
+      karaoke: { label: string; description: string; summary: string };
+    };
   };
   clips: {
     title: string;
@@ -137,6 +302,53 @@ export interface Translations {
     processing: string;
     rerenderBtn: string;
     resetBtn: string;
+    failed: string;
+    errorFallback: string;
+    clipGeneratedSingular: string;
+    clipGeneratedPlural: string;
+    verticalLabel: string;
+    processingWithAi: string;
+    renderedReady: string;
+    analyzing: string;
+    previewAfterRender: string;
+    aiHookReason: string;
+    scoreLabel: string;
+    clipTitleLabel: string;
+    untitledClip: string;
+    viralityReasonLabel: string;
+    filterLabel: string;
+    allClips: string;
+    highVirality: string;
+    hookHighlights: string;
+    showingMoments: string;
+    clipsPendingEmpty: string;
+    clipNumber: string;
+    download: string;
+    processingChip: string;
+    customizerTitle: string;
+    aspectRatioLabel: string;
+    aspectVertical: string;
+    aspectSquare: string;
+    captionTypography: string;
+    autoEmoji: string;
+    highlightActiveWord: string;
+    reframeAnchorTitle: string;
+    anchorSpeaker1: string;
+    anchorSpeaker2: string;
+    anchorAutopan: string;
+    trimNudgeTitle: string;
+    renderingClip: string;
+    resetAiDefault: string;
+    toastReset: string;
+    toastRerendered: string;
+    toastRerenderFailed: string;
+    toastPreparingZip: string;
+    toastZipDesc: string;
+    toastZipFailed: string;
+    toastPublishQueued: string;
+    toastPublishDesc: string;
+    toastPublishFailed: string;
+    untitledProject: string;
   };
   settings: {
     badge: string;
@@ -154,6 +366,7 @@ export interface Translations {
     displayName: string;
     email: string;
     accountSecurity: string;
+    accountSecuritySub: string;
     password: string;
     changePassword: string;
     credentialToken: string;
@@ -164,33 +377,67 @@ export interface Translations {
     aiModels: string;
     aiModelsTitle: string;
     aiModelsSubtitle: string;
+    aiPrivacyBanner: string;
     provider: string;
+    providerKeyDesc: string;
+    providerLocalDesc: string;
     modelVersion: string;
+    modelCountHint: string;
+    loadingModels: string;
+    liveModelHint: string;
     refreshModels: string;
     apiKey: string;
     configureKey: string;
+    setKeyBtn: string;
+    changeKeyBtn: string;
+    noKeySet: string;
+    requiredFor: string;
     testConnection: string;
     testing: string;
     connected: string;
+    unchecked: string;
+    privacyTitle: string;
+    privacyDesc: string;
     pipeline: string;
     pipelineTitle: string;
     pipelineSubtitle: string;
     defaultResolution: string;
+    defaultResolutionSub: string;
     audioEngine: string;
     audioEngineSub: string;
     whisperModel: string;
     autoCaptions: string;
     autoCaptionsSub: string;
+    autoCaptionsHint: string;
     cloudStorage: string;
     cloudStorageSub: string;
     storageProvider: string;
     localStorage: string;
+    standardStorageInfo: string;
+    customRetentionHint: string;
     retentionPeriod: string;
     retentionSub: string;
     socialBuffer: string;
     socialBufferSub: string;
     bufferAccount: string;
+    bufferKey: string;
     connectBuffer: string;
+    toastModelsFound: string;
+    toastModelsCount: string;
+    toastModelsUpToDate: string;
+    toastModelsError: string;
+    toastConnectOk: string;
+    toastConnectError: string;
+    toastAvatarOk: string;
+    toastAvatarError: string;
+    toastTokenOk: string;
+    toastTokenError: string;
+    toastSaved: string;
+    toastSaveError: string;
+    toastKeySaved: string;
+    toastKeySaveError: string;
+    toastKeyRemoved: string;
+    toastKeyRemoveError: string;
   };
   dialogs: {
     apiKey: {
@@ -231,10 +478,173 @@ const translations: Record<Locale, Translations> = {
       guest: "Tamu",
       processing: "Memproses...",
     },
+    landing: {
+      brandName: "Clipping Studio",
+      brandAria: "Beranda Clipping Studio",
+      navAria: "Navigasi utama",
+      mobileNavAria: "Navigasi mobile",
+      openNavAria: "Buka navigasi",
+      navFeatures: "Fitur",
+      navHowItWorks: "Cara kerja",
+      navFaq: "FAQ",
+      hello: "Halo,",
+      signIn: "Masuk",
+      openWorkspace: "Buka workspace",
+      startClipping: "Mulai clipping",
+      languageLabel: "Bahasa",
+      heroEyebrow: "WORKSPACE UNTUK KLIP VIDEO",
+      heroTitlePrefix: "Dari video panjang,",
+      heroTitleHighlight: "jadi klip",
+      heroTitleSuffix: "untuk ditinjau.",
+      heroLede:
+        "Berjalan lokal di komputer kamu. Pilih Gemini, Claude, atau ChatGPT untuk membantu menemukan momen terbaik, lalu tinjau dan render klip sesuai kebutuhanmu.",
+      heroWatch: "Lihat cara kerjanya",
+      heroNote: "Upload, pilih opsi, tinjau hasil.",
+      heroVisualAria: "Preview workflow Clipping Studio",
+      heroScreenshotAlt: "Workspace Clipping Studio untuk mengunggah video dan mengatur opsi klip",
+      proofLabel: "DIBUAT UNTUK",
+      proofTags: ["podcaster", "content creator", "tim media", "video edukasi"],
+      featuresEyebrow: "FITUR YANG TERSEDIA",
+      featuresTitlePrefix: "Dari sumber yang sama,",
+      featuresTitleHighlight: "lebih mudah ditinjau.",
+      featuresLede:
+        "Clipping Studio merapikan langkah dari video mentah ke beberapa opsi klip dalam satu workspace.",
+      featuresCards: [
+        {
+          title: "Dapatkan kandidat momen",
+          desc: "Pilih Gemini, Claude, atau ChatGPT. Lihat estimasi biaya token dalam USD/IDR dan pantau pemakaian tiap proyek.",
+        },
+        {
+          title: "Atur format untuk tiap channel",
+          desc: "Pilih 9:16, 1:1, 4:5, 16:9, atau asli. Gunakan fokus wajah, crop tengah, atau video utuh dengan latar blur.",
+        },
+        {
+          title: "Tambahkan subtitle dan judul",
+          desc: "Subtitle per kata dari Whisper lokal dengan file .srt, judul di atas video, penghapusan jeda, serta logo dan bumper per proyek.",
+        },
+        {
+          title: "Jadwalkan lewat Buffer",
+          desc: "Hubungkan satu atau beberapa akun untuk mengantre atau menjadwalkan klip ke Instagram, TikTok, Shorts, LinkedIn, X, dan Threads.",
+        },
+      ],
+      transformEyebrow: "DARI SATU SUMBER",
+      transformTitlePrefix: "Satu rekaman,",
+      transformTitleHighlight: "beberapa opsi klip.",
+      transformLede:
+        "Mulai dari file lokal atau link yang didukung, lalu pilih format dan opsi render yang kamu perlukan.",
+      transformSourceLabel: "VIDEO PANJANG",
+      transformSourceDesc: "Podcast / webinar / tutorial",
+      transformArrowLine1: "PILIHAN +",
+      transformArrowLine2: "RENDER",
+      transformOutputsLabel: "KLIP PENDEK",
+      transformOutputs: ["Hook", "Insight", "Takeaway"],
+      transformOutputsDesc: "Ditinjau sebelum diunduh",
+      stepsEyebrow: "CARA KERJA",
+      stepsTitlePrefix: "Tiga langkah dari video",
+      stepsTitleHighlight: "ke klip yang bisa kamu tinjau.",
+      stepsItems: [
+        {
+          title: "Masukkan video",
+          desc: "Upload file dari komputer atau gunakan link video yang didukung aplikasi.",
+        },
+        {
+          title: "Atur kebutuhanmu",
+          desc: "Tentukan jumlah klip, durasi, rasio, layout, subtitle, dan opsi render.",
+        },
+        {
+          title: "Tinjau hasilnya",
+          desc: "Pantau progres realtime, cek setiap klip, lalu unduh hasil yang sesuai.",
+        },
+      ],
+      productEyebrow: "WORKSPACE UNTUK PROSES BERULANG",
+      productTitlePrefix: "Satu tempat untuk",
+      productTitleHighlight: "mengelola klip.",
+      productLede:
+        "Mulai proyek, lihat progres, ubah opsi, dan kelola hasil tanpa berpindah-pindah konteks.",
+      productBullets: [
+        "Upload file atau link video",
+        "Progres render & analisis realtime",
+        "Editor I/O, render ulang, & integrasi Buffer",
+      ],
+      productImgAlt: "Pengaturan target platform dan aspect ratio di Clipping Studio",
+      faqEyebrow: "FAQ",
+      faqTitlePrefix: "Pertanyaan yang sering",
+      faqTitleHighlight: "muncul sebelum mulai.",
+      faqItems: [
+        {
+          q: "Apa itu Clipping Studio?",
+          a: "Clipping Studio adalah workspace untuk mengubah video panjang menjadi beberapa klip pendek. Kamu bisa mengatur kebutuhan clipping, memantau progres, dan meninjau hasil dari satu aplikasi.",
+        },
+        {
+          q: "Bagaimana cara memulai?",
+          a: "Klik Mulai clipping, masukkan file video atau link yang didukung, lalu atur jumlah klip, durasi, rasio, dan opsi yang kamu perlukan.",
+        },
+        {
+          q: "Format video apa yang bisa digunakan?",
+          a: "Workspace saat ini menerima kontainer video yang didukung aplikasi, termasuk MP4, MOV, MKV, dan WEBM. Validasi file dilakukan saat upload.",
+        },
+        {
+          q: "Apakah subtitle otomatis tersedia?",
+          a: "Ya. Subtitle dapat diaktifkan dari pengaturan proyek dan diproses secara lokal menggunakan workflow transkripsi yang tersedia di aplikasi.",
+        },
+        {
+          q: "Apakah saya harus mengirim video ke layanan lain?",
+          a: "Deteksi wajah, transkripsi subtitle, penghapusan jeda, dan render ffmpeg berjalan lokal di komputer kamu. Hanya data analisis video atau transkrip yang dikirim ke penyedia AI pilihanmu (Gemini, Claude, atau ChatGPT) menggunakan API key milikmu sendiri.",
+        },
+        {
+          q: "Apakah klip bisa langsung diposting ke media sosial?",
+          a: "Bisa. Hubungkan satu atau beberapa akun Buffer untuk mengantre, menjadwalkan, atau memposting klip setelah selesai dirender ke Instagram Reels, TikTok, YouTube Shorts, LinkedIn, X, Threads, dan channel lain yang didukung Buffer.",
+        },
+      ],
+      finalEyebrow: "WAKTUNYA MEMBUAT LEBIH BANYAK",
+      finalTitlePrefix: "Siapkan klip dari",
+      finalTitleHighlight: "video yang sudah kamu punya.",
+      finalLede: "Mulai dari satu video yang sudah kamu punya.",
+      footerTagline: "Workspace untuk menemukan, merender, dan meninjau klip video.",
+      footerWorkspace: "Workspace",
+      footerOpenApp: "Buka aplikasi",
+      footerCopyright: "© 2026 Clipping Studio",
+    },
+    auth: {
+      welcomeTitle: "Selamat datang di Clipping Studio",
+      welcomeBackTitle: "Selamat datang kembali",
+      registerDesc: "Ubah video panjang menjadi klip vertikal siap tinjau dalam hitungan menit.",
+      signinDesc: "Masuk untuk melanjutkan antrean proyek dan klip Anda.",
+      signInTab: "Masuk",
+      createAccountTab: "Buat Akun",
+      closeModal: "Tutup modal",
+      uniqueHandle: "Handle kreator unik",
+      emailPlaceholder: "nama@studioanda.com",
+      emailOrUserPlaceholder: "Username atau Email",
+      togglePassword: "Tampilkan atau sembunyikan kata sandi",
+      passwordMinHint: "Minimal 8 karakter dengan angka dan simbol",
+      passwordEnterHint: "Masukkan kata sandi akun Anda.",
+      agreePrefix: "Saya menyetujui",
+      termsOfService: "Ketentuan Layanan",
+      and: "dan",
+      privacyPolicy: "Kebijakan Privasi",
+      createFreeAccount: "Buat Akun Gratis",
+      signInBtn: "Masuk",
+      processingBtn: "Memproses...",
+      alreadyHaveAccount: "Sudah punya akun?",
+      newToStudio: "Baru di Clipping Studio?",
+      signInLink: "Masuk di sini",
+      createAccountLink: "Buat akun",
+      securityBadge: "Enkripsi 256-bit • Autentikasi Aman",
+      errUsernameRequired: "Username wajib diisi.",
+      errUsernameMin: "Username minimal 3 karakter.",
+      errAgreeTerms: "Anda harus menyetujui Ketentuan Layanan.",
+      errPasswordMin: "Kata sandi minimal 8 karakter.",
+      errAuth: "Terjadi kesalahan saat autentikasi.",
+      toastAccountCreated: "Akun berhasil dibuat!",
+      toastWelcomeStudio: "Selamat datang di Clipping Studio.",
+      toastSignedIn: "Berhasil masuk!",
+      toastWelcomeBack: "Selamat datang kembali ke Clipping Studio.",
+    },
     header: {
       studio: "Studio",
       pipelineSubtitle: "Pipeline Pemrosesan & Klip Video",
-      exportPresets: "Expor Preset",
+      exportPresets: "Preset Ekspor",
       personalWorkspace: "Workspace Pribadi",
       notifications: "Notifikasi",
       appearance: "Tampilan",
@@ -250,29 +660,47 @@ const translations: Record<Locale, Translations> = {
       settings: "Pengaturan",
       signOut: "Keluar",
       signIn: "Masuk",
+      readyCount: "{count} klip siap",
+      failed: "Gagal diproses",
+      queued: "Antrean...",
+      untitledVideo: "Video Tanpa Judul",
     },
     upload: {
+      pipelineConfig: "Konfigurasi Pipeline",
+      newProject: "Proyek Baru",
+      pageTitle: "Unggah & Pengaturan Sumber Video",
+      pageSubtitle:
+        "Pilih video panjang sumber, sesuaikan profil reframing algoritmik, pilih gaya subtitle dinamis, dan atur heuristik batas klip.",
+      supportedFormats: "Didukung: MP4, MOV, MKV, WebM",
+      hwAccelHint: "Mendukung render lokal cepat",
       step1: "1",
       step1Title: "Sumber Video Mentah",
       tabFile: "Upload File Video",
       tabUrl: "Link Video (YouTube)",
-      dropPrompt: "Tarik & letakkan video panjang di sini",
+      dropPrompt: "Tarik & letakkan video utama di sini",
       dropSub: "Format MP4, MOV, MKV, atau WebM didukung hingga resolusi 4K",
       browseFiles: "Pilih File dari Komputer",
-      urlPlaceholder: "Tempel URL YouTube publik atau klip webinar...",
-      importUrl: "Muat Video",
+      fromWorkstation: "dari komputer lokal atau NAS Anda",
+      readyToIngest: "Siap diproses • Klik untuk ganti",
+      upTo4k: "Hingga 4K @ 60fps",
+      max500mb: "Maks 500 MB",
+      multiAudio: "Audio Multi-channel",
+      directLinkLabel: "Link Sumber Video Langsung",
+      urlPlaceholder: "Tempel URL YouTube, TikTok, Instagram, atau link video langsung...",
+      importUrl: "Ambil & Proses",
+      gdrivePublic: "Google Drive Publik",
       step2: "2",
-      step2Title: "Deteksi Momen & Heuristik Klip",
+      step2Title: "Heuristik Deteksi & Reframing",
       showAdvanced: "Tampilkan Kontrol Lanjutan",
       hideAdvanced: "Sembunyikan Kontrol Lanjutan",
       targetDuration: "Durasi Target Tiap Klip",
       durationSub: "Rentang batas durasi yang akan diekstrak AI",
-      optimalShorts: "Sangat singkat & to the point",
+      optimalShorts: "Sangat singkat & padat",
       optimalReels: "Optimal untuk Shorts & Reels",
       extendedClip: "Pembahasan mendalam & lengkap",
       durationMax: "Maks",
       targetClips: "Jumlah Target Klip",
-      targetClipsDesc: "Jumlah klip yang diekstrak AI dari sumber ini (1 — 30 klip)",
+      targetClipsDesc: "Jumlah klip yang diekstrak AI dari sumber ini (1 sampai 30 klip)",
       decrease5: "Kurangi 5 klip",
       decrease1: "Kurangi 1 klip",
       increase1: "Tambah 1 klip",
@@ -295,31 +723,118 @@ const translations: Record<Locale, Translations> = {
       removeSilence: "Pemotongan Jeda Hening & Kata Pengisi",
       removeSilenceDesc: "Memotong jeda diam > 0.4 detik dan membersihkan keraguan vokal ('uh', 'um')",
       viralityThreshold: "Ambang Batas Keyakinan Viralitas AI",
+      viralityMinimum: "{pct}% Minimum",
       viralityDesc: "Hanya mengekstrak segmen dengan skor hook di persentil {pct}% teratas.",
       viralityLoose: "Longgar",
       viralityRecommended: "Disarankan",
       viralityStrict: "Ketat",
       targetPlatform: "Platform Target & Rasio Aspek",
       smartReframe: "Smart Reframe",
+      autoFaceLock: "Auto Face Lock",
       step3: "3",
       step3Title: "Tujuan Klip & Instruksi Khusus",
       clipObjective: "Pacing & Gaya Konten",
+      clipObjectiveTitle: "Tujuan Klip & Nada Konten",
       pacingHeuristic: "Heuristik Pacing",
       strategyTitle: "Strategi Prompt Klip",
       captionStyleTitle: "Gaya Teks Subtitle Dinamis",
       instructionsTitle: "Instruksi Tambahan untuk AI",
       instructionsLabel: "Instruksi Khusus untuk AI (Opsional)",
       instructionsPlaceholder:
-        "Contoh: Cari bagian yang membahas AI agents, utamakan punchline di awal, abaikan perkenalan sponsor...",
+        "Contoh: Fokus pada poin inti pembahasan, hindari klip yang menyebut harga, jaga punchline pembicara tetap utuh...",
+      instructionsNote: "Panduan opsional yang diikuti AI saat memilih dan memotong momen.",
       captionStyling: "Gaya Teks Subtitle",
       startProcessing: "Mulai Pemrosesan AI",
       viewQueue: "Antrean Klip",
+      summaryTitle: "Ringkasan Produksi Otomatis",
+      presetPrefix: "Preset",
+      facialTrackingOn: "Face Tracking AKTIF",
+      durationLabel: "Durasi",
+      clipSingular: "klip",
+      clipPlural: "klip",
+      estimatedCompute: "Estimasi komputasi",
+      pipelineName: "Pipeline Otomatis AI",
+      processActionsAria: "Aksi pemrosesan",
+      uploadingProcessing: "Mengunggah & Memproses...",
+      started: "Berhasil Dimulai",
+      toastSelectFile: "Pilih berkas video terlebih dahulu.",
+      toastUnsupportedExt: "Format berkas {ext} tidak didukung. Gunakan MP4, MOV, MKV, atau WebM.",
+      toastEnterUrl: "Masukkan link video yang valid.",
+      toastUploadSuccess: "Video berhasil diunggah!",
+      toastUploadDesc: "Proyek #{id} sedang dianalisis oleh AI.",
+      toastUploadFailed: "Gagal memulai pemrosesan video.",
+      ratios: {
+        "9:16": {
+          title: "TikTok / Shorts / Reels",
+          size: "Vertikal 1080x1920",
+          note: "Auto Face Lock",
+          label: "9:16 Vertikal TikTok",
+        },
+        "16:9": {
+          title: "YouTube Standar",
+          size: "Lanskap 1920x1080",
+          note: "Klip Chapter Langsung",
+          label: "16:9 YouTube Lanskap",
+        },
+        "1:1": {
+          title: "Instagram & LinkedIn",
+          size: "Persegi 1080x1080",
+          note: "Banner Judul",
+          label: "1:1 Persegi",
+        },
+        "4:5": {
+          title: "Instagram Portrait",
+          size: "Feed 1080x1350",
+          note: "Layar Mobile Maksimal",
+          label: "4:5 Instagram Portrait",
+        },
+      },
+      strategies: {
+        viral: {
+          title: "Sorotan Viral",
+          desc: "Kepadatan punchline tinggi, hook emosional kuat di 3 detik pertama",
+        },
+        tutorial: {
+          title: "Tutorial & Insight",
+          desc: "Pembahasan utuh dengan konteks dan kesimpulan yang jelas",
+        },
+        story: {
+          title: "Cerita & Debat",
+          desc: "Percakapan antar pembicara dengan dinamika tanya-jawab yang hidup",
+        },
+        humor: {
+          title: "Humor & Reaksi",
+          desc: "Punchline lucu, momen spontan, dan puncak tawa pembicara",
+        },
+      },
+      captionStyles: {
+        hormozi: {
+          label: "Alex Hormozi Impact (Sorotan Emas)",
+          description: "Skala dinamis kata demi kata di bagian bawah-tengah",
+          summary: "Tipografi Kinetik Hormozi",
+        },
+        clean: {
+          label: "Clean Minimal (Sans Putih)",
+          description: "Subtitle dua baris rapi di bagian sepertiga bawah",
+          summary: "Subtitle Clean Minimal",
+        },
+        cyber: {
+          label: "Cyber Glow (Ungu Elektrik)",
+          description: "Outline bercahaya dengan penekanan kata kunci",
+          summary: "Subtitle Cyber Glow",
+        },
+        karaoke: {
+          label: "Karaoke Bounce (Pastel Pop)",
+          description: "Pantulan kata aktif yang dipusatkan di layar",
+          summary: "Subtitle Karaoke Bounce",
+        },
+      },
     },
     clips: {
       title: "Hasil Klip & Pemantau AI",
-      noJob: "Belum Ada Proyek yang Dipilih",
+      noJob: "Belum Ada Proyek Klip",
       noJobDesc:
-        "Unggah video panjang Anda di Studio untuk membiarkan AI menganalisis dan memotong momen viral secara otomatis.",
+        "Unggah video panjang Anda di Studio untuk membiarkan AI menganalisis dan memotong momen terbaik secara otomatis.",
       openStudio: "Buka Studio & Unggah Video",
       newProject: "Proyek Baru",
       publishSocials: "Publikasikan ke Medsos",
@@ -345,6 +860,53 @@ const translations: Record<Locale, Translations> = {
       processing: "Memproses...",
       rerenderBtn: "Render Ulang Klip",
       resetBtn: "Atur Ulang",
+      failed: "Gagal",
+      errorFallback: "Terjadi kesalahan",
+      clipGeneratedSingular: "Klip Dihasilkan",
+      clipGeneratedPlural: "Klip Dihasilkan",
+      verticalLabel: "Vertikal",
+      processingWithAi: "Sedang memproses video dengan AI...",
+      renderedReady: "Siap Dipakai",
+      analyzing: "Menganalisis",
+      previewAfterRender: "Pratinjau video akan tersedia setelah proses render.",
+      aiHookReason: "Hook AI & Alasan",
+      scoreLabel: "Skor",
+      clipTitleLabel: "Judul Klip",
+      untitledClip: "Klip Tanpa Judul",
+      viralityReasonLabel: "Alasan Viralitas",
+      filterLabel: "Filter Klip:",
+      allClips: "Semua Klip ({count})",
+      highVirality: "Viralitas Tinggi (80%+)",
+      hookHighlights: "Sorotan Hook",
+      showingMoments: "Menampilkan {shown} dari {total} momen",
+      clipsPendingEmpty: "Klip sedang diproses atau belum dibuat.",
+      clipNumber: "Klip {n}",
+      download: "Unduh",
+      processingChip: "Diproses",
+      customizerTitle: "Kustomisasi Klip",
+      aspectRatioLabel: "Rasio Aspek & Platform Target",
+      aspectVertical: "9:16 Vertikal",
+      aspectSquare: "1:1 Persegi",
+      captionTypography: "Tipografi Subtitle & Gerakan",
+      autoEmoji: "Sematkan Emoji Otomatis",
+      highlightActiveWord: "Sorot Kata yang Sedang Diucapkan",
+      reframeAnchorTitle: "Titik Fokus Tracking Reframe",
+      anchorSpeaker1: "Pembicara 1: Pembicara Utama",
+      anchorSpeaker2: "Pembicara 2: Moderator",
+      anchorAutopan: "Auto-Pan Suara Aktif",
+      trimNudgeTitle: "Titik Potong & Geser Waktu",
+      renderingClip: "Merender Klip...",
+      resetAiDefault: "Kembalikan ke Default AI",
+      toastReset: "Pengaturan klip dikembalikan ke default.",
+      toastRerendered: "Klip dirender ulang",
+      toastRerenderFailed: "Gagal merender ulang klip.",
+      toastPreparingZip: "Mempersiapkan berkas ZIP",
+      toastZipDesc: "{count} klip sedang dikemas.",
+      toastZipFailed: "Gagal mengunduh ZIP.",
+      toastPublishQueued: "Berhasil masuk antrean publikasi",
+      toastPublishDesc: "Klip dikirim ke media sosial melalui Buffer.",
+      toastPublishFailed: "Gagal mengirim ke Buffer.",
+      untitledProject: "Proyek #{id}",
     },
     settings: {
       badge: "Preferensi Sistem",
@@ -355,7 +917,7 @@ const translations: Record<Locale, Translations> = {
       discard: "Buang Perubahan",
       save: "Simpan Perubahan",
       saveSuccess:
-        "Semua pengaturan berhasil diperbarui. Pipeline AI akan menggunakan kredensial yang dipilih pada tugas berikutnya.",
+        "Semua pengaturan berhasil diperbarui. Pipeline AI akan menggunakan model dan kredensial yang dipilih pada tugas berikutnya.",
       profile: "Profil Pengguna",
       profileTitle: "Profil Pengguna & Identitas Kreator",
       profileSubtitle: "Atur identitas ekspor, detail akun, dan token kredensial.",
@@ -364,6 +926,7 @@ const translations: Record<Locale, Translations> = {
       displayName: "Nama Tampilan",
       email: "Alamat Email",
       accountSecurity: "Keamanan Akun",
+      accountSecuritySub: "Perbarui kata sandi login akun Anda kapan saja.",
       password: "Kata Sandi",
       changePassword: "Ubah Kata Sandi",
       credentialToken: "Token Kredensial (Akses CLI & API)",
@@ -375,20 +938,36 @@ const translations: Record<Locale, Translations> = {
       aiModels: "Kunci API Model AI",
       aiModelsTitle: "Model AI & Deteksi Hook",
       aiModelsSubtitle:
-        "Pilih model visi/bahasa untuk ekstraksi klip viral dan heuristik reframing.",
+        "Pilih penyedia dan model AI yang digunakan untuk analisis momen dan deteksi hook.",
+      aiPrivacyBanner:
+        "Hubungkan kunci API Gemini, OpenAI, atau Anthropic Anda untuk memakai model pilihan tanpa penyimpanan data pihak ketiga.",
       provider: "Penyedia Model",
+      providerKeyDesc: "Menggunakan kunci API Anda sendiri",
+      providerLocalDesc: "Berjalan di GPU lokal / server Clipping Studio",
       modelVersion: "Versi Model",
-      refreshModels: "Perbarui Daftar Model",
+      modelCountHint: "{count} model tersedia",
+      loadingModels: "Memuat daftar model yang tersedia...",
+      liveModelHint: "Model aktif dari API penyedia.",
+      refreshModels: "Muat Ulang Daftar Model",
       apiKey: "Kunci API",
       configureKey: "Atur Kunci API",
+      setKeyBtn: "Atur Kunci",
+      changeKeyBtn: "Ubah Kunci",
+      noKeySet: "Kunci belum diatur",
+      requiredFor: "Wajib untuk {model}",
       testConnection: "Uji Koneksi",
       testing: "Menguji...",
       connected: "Terhubung ✓",
+      unchecked: "Belum Diuji",
+      privacyTitle: "Jaminan Privasi Data 100%",
+      privacyDesc:
+        "Saat menggunakan kredensial API Anda sendiri, seluruh frame video dan momen transkrip dievaluasi langsung tanpa penyimpanan data oleh penyedia AI.",
       pipeline: "Pengaturan Pipeline",
       pipelineTitle: "Aturan Pipeline & Default Render",
       pipelineSubtitle:
         "Konfigurasi resolusi default, transkripsi audio, dan subtitle otomatis.",
       defaultResolution: "Resolusi Default",
+      defaultResolutionSub: "Dimensi standar untuk ekspor klip vertikal & persegi.",
       audioEngine: "Mesin Audio & Transkripsi",
       audioEngineSub:
         "Model Whisper lokal untuk mendeteksi kata dan menghasilkan subtitle otomatis.",
@@ -396,19 +975,41 @@ const translations: Record<Locale, Translations> = {
       autoCaptions: "Subtitle Otomatis (Gaya Hormozi)",
       autoCaptionsSub:
         "Sematkan subtitle beranimasi dengan penyorotan kata aktif pada setiap klip.",
+      autoCaptionsHint: "Menggunakan timestamp per kata hasil transkrip Whisper.",
       cloudStorage: "Penyimpanan Media Cloud",
       cloudStorageSub:
         "Simpan file klip sementara untuk dibagikan atau dikirim ke media sosial.",
       storageProvider: "Penyedia Penyimpanan",
       localStorage: "Penyimpanan Lokal (Default)",
+      standardStorageInfo:
+        "Penyimpanan lokal standar menyimpan berkas klip di server selama {hours} jam sebelum otomatis dibersihkan. Unduh klip Anda sebelum kedaluwarsa, atau hubungkan Cloudinary/Cloudflare R2 untuk masa simpan kustom.",
+      customRetentionHint:
+        "Berkas yang lebih lama dari masa simpan ini akan dihapus dari penyimpanan {provider} Anda.",
       retentionPeriod: "Masa Simpan File Klip",
       retentionSub:
         "Batas waktu penyimpanan sebelum berkas render klip otomatis dibersihkan.",
       socialBuffer: "Penerbitan Media Sosial (Buffer)",
       socialBufferSub:
         "Jadwalkan atau unggah klip langsung ke Instagram Reels, TikTok, YouTube Shorts.",
-      bufferAccount: "Akun Buffer",
+      bufferAccount: "Nama Akun Buffer",
+      bufferKey: "Kunci API Buffer *",
       connectBuffer: "Hubungkan Akun Buffer",
+      toastModelsFound: "Daftar model {provider} dimuat",
+      toastModelsCount: "{count} model tersedia ditemukan.",
+      toastModelsUpToDate: "Daftar model {provider} sudah mutakhir.",
+      toastModelsError: "Gagal mengambil daftar model.",
+      toastConnectOk: "Koneksi {provider} berhasil!",
+      toastConnectError: "Koneksi gagal. Periksa API key {provider}.",
+      toastAvatarOk: "Foto profil berhasil diperbarui.",
+      toastAvatarError: "Gagal mengunggah foto profil.",
+      toastTokenOk: "Credential token berhasil diperbarui!",
+      toastTokenError: "Gagal memperbarui token.",
+      toastSaved: "Pengaturan berhasil disimpan.",
+      toastSaveError: "Gagal menyimpan pengaturan.",
+      toastKeySaved: "API key {provider} tersimpan.",
+      toastKeySaveError: "Gagal menyimpan API key.",
+      toastKeyRemoved: "API key {provider} dihapus.",
+      toastKeyRemoveError: "Gagal menghapus API key.",
     },
     dialogs: {
       apiKey: {
@@ -448,6 +1049,169 @@ const translations: Record<Locale, Translations> = {
       guest: "Guest",
       processing: "Processing...",
     },
+    landing: {
+      brandName: "Clipping Studio",
+      brandAria: "Clipping Studio home",
+      navAria: "Primary navigation",
+      mobileNavAria: "Mobile navigation",
+      openNavAria: "Open navigation menu",
+      navFeatures: "Features",
+      navHowItWorks: "How it works",
+      navFaq: "FAQ",
+      hello: "Hello,",
+      signIn: "Sign in",
+      openWorkspace: "Open workspace",
+      startClipping: "Start clipping",
+      languageLabel: "Language",
+      heroEyebrow: "VIDEO CLIPPING WORKSPACE",
+      heroTitlePrefix: "From long-form video,",
+      heroTitleHighlight: "into clips",
+      heroTitleSuffix: "ready to review.",
+      heroLede:
+        "Runs locally on your machine. Pick Gemini, Claude, or ChatGPT to pinpoint the strongest moments, then inspect and render clips tailored to each channel.",
+      heroWatch: "See how it works",
+      heroNote: "Upload, configure options, review clips.",
+      heroVisualAria: "Clipping Studio workflow preview",
+      heroScreenshotAlt: "Clipping Studio workspace for uploading videos and setting clip presets",
+      proofLabel: "BUILT FOR",
+      proofTags: ["podcasters", "content creators", "media teams", "educational channels"],
+      featuresEyebrow: "INCLUDED CAPABILITIES",
+      featuresTitlePrefix: "From a single source,",
+      featuresTitleHighlight: "easier to review.",
+      featuresLede:
+        "Clipping Studio streamlines every step from raw long-form footage into reviewable short clips inside one workspace.",
+      featuresCards: [
+        {
+          title: "Extract candidate moments",
+          desc: "Choose Gemini, Claude, or ChatGPT. Inspect estimated token cost in USD/IDR and track usage across every project.",
+        },
+        {
+          title: "Format for every channel",
+          desc: "Export in 9:16, 1:1, 4:5, 16:9, or original framing. Switch between face tracking, center crop, or blurred background.",
+        },
+        {
+          title: "Synced captions & titles",
+          desc: "Word-timed subtitles powered by local Whisper with .srt export, top title overlays, silence trimming, and custom branding.",
+        },
+        {
+          title: "Schedule via Buffer",
+          desc: "Connect one or more Buffer profiles to queue and schedule finished clips to Instagram, TikTok, Shorts, LinkedIn, X, and Threads.",
+        },
+      ],
+      transformEyebrow: "FROM ONE RECORDING",
+      transformTitlePrefix: "One recording,",
+      transformTitleHighlight: "multiple clip cuts.",
+      transformLede:
+        "Start from a local video file or supported public link, then choose framing and render presets that match your channels.",
+      transformSourceLabel: "LONG VIDEO",
+      transformSourceDesc: "Podcast / webinar / tutorial",
+      transformArrowLine1: "CURATE +",
+      transformArrowLine2: "RENDER",
+      transformOutputsLabel: "SHORT CLIPS",
+      transformOutputs: ["Hook", "Insight", "Takeaway"],
+      transformOutputsDesc: "Reviewed before export",
+      stepsEyebrow: "HOW IT WORKS",
+      stepsTitlePrefix: "Three steps from footage",
+      stepsTitleHighlight: "to reviewable clips.",
+      stepsItems: [
+        {
+          title: "Add your source video",
+          desc: "Upload a file directly from disk or paste a supported video URL.",
+        },
+        {
+          title: "Dial in clip rules",
+          desc: "Set clip count, duration bounds, aspect ratio, reframing layout, subtitles, and pacing.",
+        },
+        {
+          title: "Review & export",
+          desc: "Follow live render progress, fine-tune in/out points on each cut, and download the keepers.",
+        },
+      ],
+      productEyebrow: "REPEATABLE PRODUCTION WORKSPACE",
+      productTitlePrefix: "One place to",
+      productTitleHighlight: "manage every cut.",
+      productLede:
+        "Start projects, follow live pipeline status, adjust presets, and organize exported clips without context switching.",
+      productBullets: [
+        "Local video upload or public link import",
+        "Realtime AI analysis & render progress",
+        "In/Out trimmer, per-clip rerender & Buffer publishing",
+      ],
+      productImgAlt: "Target platform and aspect ratio settings inside Clipping Studio",
+      faqEyebrow: "FAQ",
+      faqTitlePrefix: "Common questions",
+      faqTitleHighlight: "before you start.",
+      faqItems: [
+        {
+          q: "What is Clipping Studio?",
+          a: "Clipping Studio is a workspace that turns long-form recordings into multiple short clips. You can configure extraction preferences, monitor render progress, and review outputs in one place.",
+        },
+        {
+          q: "How do I get started?",
+          a: "Click Start clipping, add a video file or supported link, then set your clip count, duration range, aspect ratio, and subtitle options.",
+        },
+        {
+          q: "Which video formats are supported?",
+          a: "The workspace currently accepts standard containers including MP4, MOV, MKV, and WEBM, validated immediately on upload.",
+        },
+        {
+          q: "Are automated captions included?",
+          a: "Yes. Enable captions in project presets to transcribe and burn word-timed subtitles locally via Whisper.",
+        },
+        {
+          q: "Do I have to upload my raw video to a third-party SaaS?",
+          a: "Face detection, Whisper transcription, silence trimming, and FFmpeg rendering all run locally on your machine. Only video analysis requests or transcripts are sent to your chosen AI provider (Gemini, Claude, or ChatGPT) with your own API key.",
+        },
+        {
+          q: "Can clips be published directly to social channels?",
+          a: "Yes. Connect one or more Buffer accounts to queue, schedule, or publish rendered clips to Instagram Reels, TikTok, YouTube Shorts, LinkedIn, X, Threads, and other supported Buffer channels.",
+        },
+      ],
+      finalEyebrow: "READY TO SHIP MORE CLIPS",
+      finalTitlePrefix: "Produce clips from",
+      finalTitleHighlight: "the footage you already have.",
+      finalLede: "Start with a single recording from your library.",
+      footerTagline: "Workspace to discover, render, and review short video clips.",
+      footerWorkspace: "Workspace",
+      footerOpenApp: "Open app",
+      footerCopyright: "© 2026 Clipping Studio",
+    },
+    auth: {
+      welcomeTitle: "Welcome to Clipping Studio",
+      welcomeBackTitle: "Welcome back",
+      registerDesc: "Transform long-form videos into reviewable vertical clips in minutes.",
+      signinDesc: "Sign in to pick up where your clip queue left off.",
+      signInTab: "Sign In",
+      createAccountTab: "Create Account",
+      closeModal: "Close modal",
+      uniqueHandle: "Unique creator handle",
+      emailPlaceholder: "alex@creativestudio.ai",
+      emailOrUserPlaceholder: "Username or Email",
+      togglePassword: "Toggle password visibility",
+      passwordMinHint: "At least 8 characters with numbers & symbols",
+      passwordEnterHint: "Enter your account password.",
+      agreePrefix: "I agree to Clipping Studio",
+      termsOfService: "Terms of Service",
+      and: "and",
+      privacyPolicy: "Privacy Policy",
+      createFreeAccount: "Create Free Account",
+      signInBtn: "Sign In",
+      processingBtn: "Processing...",
+      alreadyHaveAccount: "Already have an account?",
+      newToStudio: "New to Clipping Studio?",
+      signInLink: "Sign in",
+      createAccountLink: "Create account",
+      securityBadge: "Enterprise 256-bit encryption • Secure Authentication",
+      errUsernameRequired: "Username is required.",
+      errUsernameMin: "Username must be at least 3 characters.",
+      errAgreeTerms: "You must agree to the Terms of Service.",
+      errPasswordMin: "Password must be at least 8 characters.",
+      errAuth: "Authentication error occurred.",
+      toastAccountCreated: "Account created!",
+      toastWelcomeStudio: "Welcome to Clipping Studio.",
+      toastSignedIn: "Signed in!",
+      toastWelcomeBack: "Welcome back to Clipping Studio.",
+    },
     header: {
       studio: "Studio",
       pipelineSubtitle: "Video Ingestion & Clipping Pipeline",
@@ -467,19 +1231,37 @@ const translations: Record<Locale, Translations> = {
       settings: "Settings",
       signOut: "Sign Out",
       signIn: "Sign In",
+      readyCount: "{count} ready",
+      failed: "Processing failed",
+      queued: "Queued...",
+      untitledVideo: "Untitled Video",
     },
     upload: {
+      pipelineConfig: "Pipeline Config",
+      newProject: "New Project",
+      pageTitle: "Upload & Source Video Setup",
+      pageSubtitle:
+        "Select long-form source footage, tune algorithmic reframing profiles, select kinetic caption presets, and set intelligent clip boundary heuristics.",
+      supportedFormats: "Supported: MP4, MOV, MKV, WebM",
+      hwAccelHint: "Hardware-accelerated local rendering available",
       step1: "1",
       step1Title: "Raw Video Source",
       tabFile: "Upload Video File",
       tabUrl: "Video Link (YouTube)",
-      dropPrompt: "Drag & drop long-form video here",
+      dropPrompt: "Drag & drop master video here",
       dropSub: "MP4, MOV, MKV, or WebM supported up to 4K resolution",
-      browseFiles: "Browse Files from Computer",
-      urlPlaceholder: "Paste public YouTube URL or webinar clip...",
-      importUrl: "Import Video",
+      browseFiles: "browse files",
+      fromWorkstation: "from your local workstation or NAS",
+      readyToIngest: "Ready for ingestion • Click to replace",
+      upTo4k: "Up to 4K @ 60fps",
+      max500mb: "Max 500 MB",
+      multiAudio: "Multi-channel Audio",
+      directLinkLabel: "Direct Video Source Link",
+      urlPlaceholder: "Paste YouTube, TikTok, Instagram, or direct video URL...",
+      importUrl: "Fetch & Process",
+      gdrivePublic: "Google Drive Public Share",
       step2: "2",
-      step2Title: "Detection Heuristics & Reframing",
+      step2Title: "Detection & Reframing Heuristics",
       showAdvanced: "Show Advanced Controls",
       hideAdvanced: "Hide Advanced Controls",
       targetDuration: "Target Clip Duration",
@@ -489,7 +1271,7 @@ const translations: Record<Locale, Translations> = {
       extendedClip: "In-depth & comprehensive breakdown",
       durationMax: "Max",
       targetClips: "Target Clips Count",
-      targetClipsDesc: "Number of clips AI will extract from this source (1 — 30 clips)",
+      targetClipsDesc: "Number of clips AI will extract from this source (1 to 30 clips)",
       decrease5: "Decrease 5 clips",
       decrease1: "Decrease 1 clip",
       increase1: "Increase 1 clip",
@@ -512,31 +1294,118 @@ const translations: Record<Locale, Translations> = {
       removeSilence: "Silence & Filler Word Elimination",
       removeSilenceDesc: "Cuts dead pauses > 0.4s and removes vocal hesitations ('uh', 'um')",
       viralityThreshold: "AI Virality Confidence Threshold",
+      viralityMinimum: "{pct}% Minimum",
       viralityDesc: "Extracts only segments scored in the top {pct}% percentile of hook strength.",
       viralityLoose: "Loose",
       viralityRecommended: "Recommended",
       viralityStrict: "Strict",
       targetPlatform: "Target Platform & Aspect Ratio",
       smartReframe: "Smart Reframe",
+      autoFaceLock: "Auto Face Lock",
       step3: "3",
       step3Title: "Clip Objective & Custom Tone",
       clipObjective: "Pacing & Content Objective",
+      clipObjectiveTitle: "Clip Objective & Tone",
       pacingHeuristic: "Pacing Heuristic",
       strategyTitle: "Clipping Prompt Strategy",
       captionStyleTitle: "Kinetic Captioning Style",
       instructionsTitle: "Additional Instructions",
       instructionsLabel: "Custom AI Directives (Optional)",
       instructionsPlaceholder:
-        "Example: Focus on AI agent debate, hook within first 3 seconds, omit sponsor shoutouts...",
+        "Example: Focus on the key takeaway, avoid clips that mention pricing, keep the speaker's punchline intact...",
+      instructionsNote: "Optional guidance the AI follows when picking and cutting moments.",
       captionStyling: "Caption Style Preset",
       startProcessing: "Start AI Pipeline",
       viewQueue: "Clips Queue",
+      summaryTitle: "Automated Production Summary",
+      presetPrefix: "Preset",
+      facialTrackingOn: "Facial Tracking ON",
+      durationLabel: "Duration",
+      clipSingular: "clip",
+      clipPlural: "clips",
+      estimatedCompute: "Estimated compute",
+      pipelineName: "AI Automated Pipeline",
+      processActionsAria: "Process actions",
+      uploadingProcessing: "Uploading & Processing...",
+      started: "Started",
+      toastSelectFile: "Select a video file first.",
+      toastUnsupportedExt: "File format {ext} is not supported. Use MP4, MOV, MKV, or WebM.",
+      toastEnterUrl: "Enter a valid video URL.",
+      toastUploadSuccess: "Video uploaded!",
+      toastUploadDesc: "Project #{id} is now being analyzed by AI.",
+      toastUploadFailed: "Failed to start video processing.",
+      ratios: {
+        "9:16": {
+          title: "TikTok / Shorts / Reels",
+          size: "Vertical 1080x1920",
+          note: "Auto Face Lock",
+          label: "9:16 Vertical TikTok",
+        },
+        "16:9": {
+          title: "YouTube Standard",
+          size: "Landscape 1920x1080",
+          note: "Direct Chapter Clips",
+          label: "16:9 YouTube Landscape",
+        },
+        "1:1": {
+          title: "Instagram & LinkedIn",
+          size: "Square 1080x1080",
+          note: "Headlines Banner",
+          label: "1:1 Square",
+        },
+        "4:5": {
+          title: "Instagram Portrait",
+          size: "Feed 1080x1350",
+          note: "Maximum Mobile Real Estate",
+          label: "4:5 Instagram Portrait",
+        },
+      },
+      strategies: {
+        viral: {
+          title: "Viral Highlights",
+          desc: "High punchline density, strong emotional hook in first 3s",
+        },
+        tutorial: {
+          title: "Tutorial & Insight",
+          desc: "Complete thoughts, setup, contextual payoff",
+        },
+        story: {
+          title: "Story & Debate",
+          desc: "Multi-speaker exchange, back-and-forth tension",
+        },
+        humor: {
+          title: "Humor & Reaction",
+          desc: "Punchlines, unexpected outbursts, sudden laugh peaks",
+        },
+      },
+      captionStyles: {
+        hormozi: {
+          label: "Alex Hormozi Impact (Neon Gold Highlight)",
+          description: "Word-by-word dynamic scale, bottom-center anchored",
+          summary: "Hormozi Kinetic Typography",
+        },
+        clean: {
+          label: "Clean Minimal (White Sans)",
+          description: "Two-line subtitles in the lower third",
+          summary: "Clean Minimal Captions",
+        },
+        cyber: {
+          label: "Cyber Glow (Electric Violet)",
+          description: "Glowing outline with punch-in on keywords",
+          summary: "Cyber Glow Captions",
+        },
+        karaoke: {
+          label: "Karaoke Bounce (Pastel Pop)",
+          description: "Bouncing active word, center anchored",
+          summary: "Karaoke Bounce Captions",
+        },
+      },
     },
     clips: {
       title: "Clip Results & AI Output Monitor",
-      noJob: "No Project Selected",
+      noJob: "No Clip Projects Yet",
       noJobDesc:
-        "Upload your long-form footage in Studio to let AI detect viral hooks and render clips automatically.",
+        "Upload your long-form footage in Studio to let AI detect strong hooks and render clips automatically.",
       openStudio: "Open Studio & Upload Video",
       newProject: "New Project",
       publishSocials: "Publish to Socials",
@@ -562,6 +1431,53 @@ const translations: Record<Locale, Translations> = {
       processing: "Processing...",
       rerenderBtn: "Rerender Clip",
       resetBtn: "Reset",
+      failed: "Failed",
+      errorFallback: "An error occurred",
+      clipGeneratedSingular: "Clip Generated",
+      clipGeneratedPlural: "Clips Generated",
+      verticalLabel: "Vertical",
+      processingWithAi: "Processing video with AI...",
+      renderedReady: "Rendered Ready",
+      analyzing: "Analyzing",
+      previewAfterRender: "Video preview will appear once rendering completes.",
+      aiHookReason: "AI Hook & Reason",
+      scoreLabel: "Score",
+      clipTitleLabel: "Clip Title",
+      untitledClip: "Untitled Clip",
+      viralityReasonLabel: "Virality Reason",
+      filterLabel: "Filter Clips:",
+      allClips: "All Clips ({count})",
+      highVirality: "High Virality (80%+)",
+      hookHighlights: "Hook Highlights",
+      showingMoments: "Showing {shown} of {total} moments",
+      clipsPendingEmpty: "Clips are still processing or none generated yet.",
+      clipNumber: "Clip {n}",
+      download: "Download",
+      processingChip: "Processing",
+      customizerTitle: "Clip Customizer",
+      aspectRatioLabel: "Aspect Ratio & Target Platform",
+      aspectVertical: "9:16 Vertical",
+      aspectSquare: "1:1 Square",
+      captionTypography: "Caption Typography & Motion",
+      autoEmoji: "Auto-Emoji Injection",
+      highlightActiveWord: "Highlight Active Spoken Word",
+      reframeAnchorTitle: "Smart Reframe Tracking Anchor",
+      anchorSpeaker1: "Speaker 1: Keynote Speaker",
+      anchorSpeaker2: "Speaker 2: Stage Moderator",
+      anchorAutopan: "Auto-Pan Active Voice",
+      trimNudgeTitle: "Trim Points & Millisecond Nudge",
+      renderingClip: "Rendering Clip...",
+      resetAiDefault: "Reset Edits to AI Default",
+      toastReset: "Clip settings reset to defaults.",
+      toastRerendered: "Clip re-rendered",
+      toastRerenderFailed: "Failed to re-render clip.",
+      toastPreparingZip: "Preparing ZIP archive",
+      toastZipDesc: "Packaging {count} clips.",
+      toastZipFailed: "Failed to download ZIP.",
+      toastPublishQueued: "Queued for publishing",
+      toastPublishDesc: "Clip sent to social channels via Buffer.",
+      toastPublishFailed: "Failed to publish to Buffer.",
+      untitledProject: "Project #{id}",
     },
     settings: {
       badge: "System Preferences",
@@ -572,7 +1488,7 @@ const translations: Record<Locale, Translations> = {
       discard: "Discard",
       save: "Save Changes",
       saveSuccess:
-        "All settings updated successfully. AI pipeline will use selected credentials on next job.",
+        "All settings updated successfully. AI pipeline will use the selected model and credentials on next job.",
       profile: "User Profile",
       profileTitle: "User Profile & Creator Identity",
       profileSubtitle: "Configure export branding, account details, and credential token.",
@@ -581,6 +1497,7 @@ const translations: Record<Locale, Translations> = {
       displayName: "Display Name",
       email: "Email Address",
       accountSecurity: "Account Security",
+      accountSecuritySub: "Update your account login password anytime.",
       password: "Password",
       changePassword: "Change Password",
       credentialToken: "Credential Token (CLI & API Access)",
@@ -592,20 +1509,36 @@ const translations: Record<Locale, Translations> = {
       aiModels: "AI Model Keys",
       aiModelsTitle: "AI Models & Hook Detection",
       aiModelsSubtitle:
-        "Configure which vision/language model handles viral clip extraction and framing heuristics.",
+        "Configure which vision/language provider and model handles clip analysis and hook scoring.",
+      aiPrivacyBanner:
+        "Connect your own Gemini, OpenAI, or Anthropic API key to use custom models with zero third-party data retention.",
       provider: "AI Provider",
+      providerKeyDesc: "Uses your own API key",
+      providerLocalDesc: "Runs on local Clipping Studio GPUs",
       modelVersion: "Model Version",
-      refreshModels: "Refresh Models",
+      modelCountHint: "{count} available models",
+      loadingModels: "Loading available models...",
+      liveModelHint: "Active model from provider API.",
+      refreshModels: "Refresh Available Models",
       apiKey: "API Key",
       configureKey: "Configure Key",
+      setKeyBtn: "Set API Key",
+      changeKeyBtn: "Change Key",
+      noKeySet: "No key set",
+      requiredFor: "Required for {model}",
       testConnection: "Test Connection",
       testing: "Testing...",
       connected: "Connected ✓",
+      unchecked: "Unchecked",
+      privacyTitle: "Zero Data Training Guarantee",
+      privacyDesc:
+        "When using your own API credentials, all video frames and transcript moments are evaluated directly with zero retention by AI providers.",
       pipeline: "Pipeline Preferences",
       pipelineTitle: "Pipeline Rules & Rendering Defaults",
       pipelineSubtitle:
         "Configure default resolution, audio transcription, and auto-caption defaults.",
       defaultResolution: "Default Resolution",
+      defaultResolutionSub: "Standard canvas dimension for vertical & square exports.",
       audioEngine: "Audio & Transcription Engine",
       audioEngineSub:
         "Local Whisper model to detect speech and generate timed subtitles.",
@@ -613,19 +1546,41 @@ const translations: Record<Locale, Translations> = {
       autoCaptions: "Auto-Captions (Hormozi Style)",
       autoCaptionsSub:
         "Burn animated word-by-word highlighted captions onto each clip.",
+      autoCaptionsHint: "Uses word-level timestamp boundaries derived from Whisper transcripts.",
       cloudStorage: "Cloud Media Storage",
       cloudStorageSub:
         "Store temporary clip assets for sharing or social publishing.",
       storageProvider: "Storage Provider",
       localStorage: "Local Storage (Default)",
+      standardStorageInfo:
+        "Standard storage keeps files on server for {hours} hours before automatic cleanup. Download your clips before they expire, or connect Cloudinary or Cloudflare R2 to choose your own retention.",
+      customRetentionHint:
+        "Files older than this retention window are deleted from your {provider} storage.",
       retentionPeriod: "Clip Retention Period",
       retentionSub:
         "How long generated clips remain before automatic cleanup.",
       socialBuffer: "Social Publishing (Buffer)",
       socialBufferSub:
         "Schedule or publish clips directly to Instagram Reels, TikTok, YouTube Shorts.",
-      bufferAccount: "Buffer Account",
+      bufferAccount: "Buffer Account Name",
+      bufferKey: "Buffer API Key *",
       connectBuffer: "Connect Buffer Account",
+      toastModelsFound: "Loaded {provider} models",
+      toastModelsCount: "{count} available models found.",
+      toastModelsUpToDate: "{provider} model list is up to date.",
+      toastModelsError: "Failed to fetch available models.",
+      toastConnectOk: "{provider} connection succeeded!",
+      toastConnectError: "Connection failed. Check your {provider} API key.",
+      toastAvatarOk: "Profile photo updated.",
+      toastAvatarError: "Failed to upload profile photo.",
+      toastTokenOk: "Credential token updated!",
+      toastTokenError: "Failed to regenerate token.",
+      toastSaved: "Settings saved.",
+      toastSaveError: "Failed to save settings.",
+      toastKeySaved: "{provider} API key saved.",
+      toastKeySaveError: "Failed to save API key.",
+      toastKeyRemoved: "{provider} API key removed.",
+      toastKeyRemoveError: "Failed to remove API key.",
     },
     dialogs: {
       apiKey: {

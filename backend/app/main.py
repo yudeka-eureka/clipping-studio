@@ -355,7 +355,7 @@ def _request_ai_context(provider_name: str | None, key: str | None, model: str |
             raise HTTPException(400, f"API key untuk {analysis.PROVIDERS[target]['label']} belum diatur.")
 
     if not selected_model:
-        selected_model = analysis.PROVIDERS[target]["default_model"]
+        selected_model = analysis.model_name(target)
     return {"provider": target, "key": secret, "model": selected_model}
 
 
@@ -514,7 +514,8 @@ async def models(request: Request, provider: str | None = None, x_ai_provider: s
     except (anthropic.APIStatusError, openai.APIStatusError) as e:
         raise HTTPException(400, f"{analysis.PROVIDERS[name]['label']} menolak: {getattr(e, 'message', e)}")
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, f"Tidak bisa terhubung ke Gemini API: {e}")
+        label = analysis.PROVIDERS.get(name, {}).get("label", name)
+        raise HTTPException(400, f"Tidak bisa terhubung ke {label}: {e}")
 
 
 # ---------- Job ----------

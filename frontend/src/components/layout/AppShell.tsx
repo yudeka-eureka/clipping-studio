@@ -110,19 +110,11 @@ function Sidebar() {
               const clipCount = job.clips ? job.clips.length : 0;
               const subtitle =
                 job.status === "done"
-                  ? locale === "id"
-                    ? `${clipCount} klip siap`
-                    : `${clipCount} ${clipCount === 1 ? "clip" : "clips"} ready`
+                  ? t.sidebar.readyCount.replace("{count}", String(clipCount))
                   : job.status === "error"
-                    ? locale === "id"
-                      ? "Gagal diproses"
-                      : "Processing failed"
+                    ? t.sidebar.failed
                     : job.stage ||
-                      (job.status === "queued"
-                        ? locale === "id"
-                          ? "Antrean..."
-                          : "Queued..."
-                        : t.common.processing);
+                      (job.status === "queued" ? t.sidebar.queued : t.common.processing);
 
               return (
                 <Button
@@ -138,7 +130,7 @@ function Sidebar() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-label-md font-medium break-words truncate">
-                        {job.name || "Untitled Video"}
+                        {job.name || t.sidebar.untitledVideo}
                       </span>
                       <span className="block text-label-sm text-outline mt-1 truncate">
                         {subtitle}

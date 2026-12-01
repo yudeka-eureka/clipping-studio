@@ -1,101 +1,29 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
 import { Dropdown } from "@/components/studio/Dropdown";
 import { Toggle } from "@/components/studio/Toggle";
 import { Slider } from "@/components/ui/slider";
+import { apiConfig } from "@/lib/api";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
+import { keyProviderFor, loadSelectedAiConfig, saveSelectedAiConfig, type HookProviderId } from "@/lib/settings";
 
-const CAPTION_STYLES = [
-  {
-    value: "hormozi",
-    label: "Alex Hormozi Impact (Neon Gold Highlight)",
-    description: "Word-by-word dynamic scale, bottom-center anchored",
-    summary: "Hormozi Kinetic Typography",
-  },
-  {
-    value: "clean",
-    label: "Clean Minimal (White Sans)",
-    description: "Two-line subtitles in the lower third",
-    summary: "Clean Minimal Captions",
-  },
-  {
-    value: "cyber",
-    label: "Cyber Glow (Electric Violet)",
-    description: "Glowing outline with punch-in on keywords",
-    summary: "Cyber Glow Captions",
-  },
-  {
-    value: "karaoke",
-    label: "Karaoke Bounce (Pastel Pop)",
-    description: "Bouncing active word, center anchored",
-    summary: "Karaoke Bounce Captions",
-  },
-] as const;
-type CaptionStyleId = (typeof CAPTION_STYLES)[number]["value"];
+type CaptionStyleId = "hormozi" | "clean" | "cyber" | "karaoke";
 
 const RATIOS = [
-  {
-    id: "9:16",
-    title: "TikTok / Shorts / Reels",
-    size: "Vertical 1080x1920",
-    note: "Auto Face Lock",
-    box: "w-6 h-9",
-    label: "9:16 Vertical TikTok",
-  },
-  {
-    id: "16:9",
-    title: "YouTube Standard",
-    size: "Landscape 1920x1080",
-    note: "Direct Chapter Clips",
-    box: "w-9 h-6",
-    label: "16:9 YouTube Landscape",
-  },
-  {
-    id: "1:1",
-    title: "Instagram & LinkedIn",
-    size: "Square 1080x1080",
-    note: "Headlines Banner",
-    box: "w-7 h-7",
-    label: "1:1 Square",
-  },
-  {
-    id: "4:5",
-    title: "Instagram Portrait",
-    size: "Feed 1080x1350",
-    note: "Maximum Mobile Real Estate",
-    box: "w-6 h-8",
-    label: "4:5 Instagram Portrait",
-  },
+  { id: "9:16", box: "w-6 h-9" },
+  { id: "16:9", box: "w-9 h-6" },
+  { id: "1:1", box: "w-7 h-7" },
+  { id: "4:5", box: "w-6 h-8" },
 ] as const;
 
 const STRATEGIES = [
-  {
-    id: "viral",
-    icon: "bolt",
-    title: "Viral Highlights",
-    desc: "High punchline density, strong emotional hook in first 3s",
-  },
-  {
-    id: "tutorial",
-    icon: "school",
-    title: "Tutorial & Insight",
-    desc: "Complete thoughts, setup, contextual payoff",
-  },
-  {
-    id: "story",
-    icon: "forum",
-    title: "Story & Debate",
-    desc: "Multi-speaker exchange, back-and-forth tension",
-  },
-  {
-    id: "humor",
-    icon: "sentiment_very_satisfied",
-    title: "Humor & Reaction",
-    desc: "Punchlines, unexpected outbursts, sudden laugh peaks",
-  },
+  { id: "viral", icon: "bolt" },
+  { id: "tutorial", icon: "school" },
+  { id: "story", icon: "forum" },
+  { id: "humor", icon: "sentiment_very_satisfied" },
 ] as const;
 
 const TAB_ON =
@@ -204,27 +132,65 @@ export function UploadPage() {
   const [targetClips, setTargetClips] = useState(5);
   const [instructions, setInstructions] = useState("");
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>("hormozi");
+  const captionStyles = [
+    {
+      value: "hormozi" as const,
+      ...t.upload.captionStyles.hormozi,
+    },
+    {
+      value: "clean" as const,
+      ...t.upload.captionStyles.clean,
+    },
+    {
+      value: "cyber" as const,
+      ...t.upload.captionStyles.cyber,
+    },
+    {
+      value: "karaoke" as const,
+      ...t.upload.captionStyles.karaoke,
+    },
+  ];
   const captionSummary =
-    CAPTION_STYLES.find((c) => c.value === captionStyle)?.summary ?? CAPTION_STYLES[0].summary;
-  const ratioLabel = RATIOS.find((r) => r.id === ratio)?.label ?? ratio;
+    captionStyles.find((c) => c.value === captionStyle)?.summary ?? captionStyles[0].summary;
+  const ratioLabel = t.upload.ratios[ratio]?.label ?? ratio;
+  const [activeAi, setActiveAi] = useState<{ provider: string; model: string }>(() => {
+    return loadSelectedAiConfig() ?? { provider: "gemini", model: "gemini-3.8-flash" };
+  });
+
+  useEffect(() => {
+    let mounted = true;
+    apiConfig
+      .get()
+      .then((cfg) => {
+        if (!mounted) return;
+        const prov = cfg.provider || "gemini";
+        const model = cfg.model || cfg.providers?.[prov]?.model || "gemini-3.8-flash";
+        setActiveAi({ provider: prov, model });
+        saveSelectedAiConfig(prov, model);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const startProcessing = async () => {
     if (processState !== "idle") return;
 
     if (source === "file") {
       if (!file) {
-        toast.error("Pilih berkas video terlebih dahulu.");
+        toast.error(t.upload.toastSelectFile);
         fileInput.current?.click();
         return;
       }
       const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
       if (![".mp4", ".mov", ".mkv", ".webm"].includes(ext)) {
-        toast.error(`Format berkas ${ext} tidak didukung. Gunakan MP4, MOV, MKV, atau WebM.`);
+        toast.error(t.upload.toastUnsupportedExt.replace("{ext}", ext));
         return;
       }
     } else {
       if (!urlInput.trim()) {
-        toast.error("Masukkan link video yang valid.");
+        toast.error(t.upload.toastEnterUrl);
         return;
       }
     }
@@ -257,18 +223,31 @@ export function UploadPage() {
       };
       formData.append("options", JSON.stringify(options));
 
-      const job = await createJob(formData);
+      const aiHeaders: Record<string, string> = {};
+      const selectedCfg = loadSelectedAiConfig() ?? activeAi;
+      const kp =
+        selectedCfg.provider in { gemini: 1, openai: 1, anthropic: 1, clipai: 1 }
+          ? keyProviderFor(selectedCfg.provider as HookProviderId)
+          : (selectedCfg.provider as HookProviderId);
+      if (kp) {
+        aiHeaders["X-AI-Provider"] = kp;
+      }
+      if (selectedCfg.model) {
+        aiHeaders["X-AI-Model"] = selectedCfg.model;
+      }
+
+      const job = await createJob(formData, aiHeaders);
       setActiveJobId(job.id);
       setProcessState("done");
-      toast.success("Video berhasil diunggah!", {
-        description: `Proyek #${job.id.slice(-6)} sedang dianalisis oleh AI.`,
+      toast.success(t.upload.toastUploadSuccess, {
+        description: t.upload.toastUploadDesc.replace("{id}", job.id.slice(-6)),
       });
       setTimeout(() => {
         navigate({ to: "/app/clips" });
       }, 700);
     } catch (err: unknown) {
       setProcessState("idle");
-      const msg = err instanceof Error ? err.message : "Gagal memulai pemrosesan video.";
+      const msg = err instanceof Error ? err.message : t.upload.toastUploadFailed;
       toast.error(msg);
     }
   };
@@ -282,9 +261,9 @@ export function UploadPage() {
 
   const processLabel =
     processState === "running"
-      ? "Mengunggah & Memproses..."
+      ? t.upload.uploadingProcessing
       : processState === "done"
-        ? "Berhasil Dimulai"
+        ? t.upload.started
         : null;
   const processIcon = processState === "running" ? "progress_activity" : "check_circle";
 
@@ -299,20 +278,18 @@ export function UploadPage() {
               <div className="flex items-center gap-space-xs mb-1">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold tracking-wide uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>{" "}
-                  Pipeline Config{" "}
+                  {t.upload.pipelineConfig}{" "}
                 </span>
                 <span className="text-outline-variant font-label-sm text-label-sm">•</span>
                 <span className="text-on-surface-variant font-label-sm text-label-sm">
-                  {file ? file.name : "New Project"}
+                  {file ? file.name : t.upload.newProject}
                 </span>
               </div>
               <h1 className="font-headline-lg text-headline-lg font-normal text-on-surface tracking-tight">
-                {"Upload & Source Video Setup"}
+                {t.upload.pageTitle}
               </h1>
               <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl mt-0.5">
-                {" "}
-                Select long-form source footage, tune algorithmic reframing profiles, select kinetic
-                caption presets, and set intelligent clip boundary heuristics.{" "}
+                {t.upload.pageSubtitle}
               </p>
             </div>
           </div>{" "}
@@ -342,11 +319,11 @@ export function UploadPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-label-sm text-label-sm text-outline">
-                      Supported: MP4, MOV, MKV, WebM
+                      {t.upload.supportedFormats}
                     </span>
                     <span
                       className="material-symbols-outlined text-outline text-[16px]"
-                      title="Hardware-accelerated cloud rendering available"
+                      title={t.upload.hwAccelHint}
                     >
                       info
                     </span>
@@ -404,39 +381,39 @@ export function UploadPage() {
                         </span>
                       </div>
                       <h3 className="font-title-md text-title-md font-medium text-on-surface">
-                        {file ? file.name : "Drag & drop master video here"}
+                        {file ? file.name : t.upload.dropPrompt}
                       </h3>
                       {file && (
                         <p className="font-label-md text-label-md text-primary mt-1">
-                          {formatSize(file.size)} • Ready for ingestion • Click to replace
+                          {formatSize(file.size)} • {t.upload.readyToIngest}
                         </p>
                       )}
                       <p className="font-body-md text-body-md text-on-surface-variant mt-1 max-w-sm">
                         {" "}
-                        or{" "}
+                        {t.common.or}{" "}
                         <span className="text-primary font-medium underline underline-offset-4 decoration-primary/40 group-hover:decoration-primary">
-                          browse files
+                          {t.upload.browseFiles}
                         </span>{" "}
-                        from your local workstation or NAS{" "}
+                        {t.upload.fromWorkstation}{" "}
                       </p>
                       <div className="flex flex-wrap items-center justify-center gap-2 mt-space-md">
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant">
                           <span className="material-symbols-outlined text-[14px] text-primary">
                             speed
                           </span>{" "}
-                          Up to 4K @ 60fps{" "}
+                          {t.upload.upTo4k}{" "}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant">
                           <span className="material-symbols-outlined text-[14px] text-primary">
                             data_object
                           </span>{" "}
-                          Max 500 MB{" "}
+                          {t.upload.max500mb}{" "}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant">
                           <span className="material-symbols-outlined text-[14px] text-primary">
                             subtitles
                           </span>{" "}
-                          Multi-channel Audio{" "}
+                          {t.upload.multiAudio}{" "}
                         </span>
                       </div>
                     </div>
@@ -448,7 +425,7 @@ export function UploadPage() {
                     id="url-input-area"
                   >
                     <label className="font-label-md text-label-md font-medium text-on-surface mb-2 block">
-                      Direct Video Source Link
+                      {t.upload.directLinkLabel}
                     </label>{" "}
                     <div className="flex items-center gap-space-xs">
                       <div className="relative flex-1 flex items-center bg-surface-container rounded-lg px-3 py-2">
@@ -457,7 +434,7 @@ export function UploadPage() {
                         </span>
                         <input
                           className="w-full bg-transparent text-on-surface font-body-md text-body-md focus:outline-hidden placeholder:text-outline"
-                          placeholder="Paste YouTube, TikTok, Instagram, or direct video URL..."
+                          placeholder={t.upload.urlPlaceholder}
                           type="url"
                           value={urlInput}
                           onChange={(e) => setUrlInput(e.target.value)}
@@ -469,7 +446,7 @@ export function UploadPage() {
                         onClick={startProcessing}
                       >
                         <span className="material-symbols-outlined text-[18px]">download</span>
-                        <span>Fetch &amp; Process</span>
+                        <span>{t.upload.importUrl}</span>
                       </button>
                     </div>{" "}
                     <div className="flex items-center gap-4 mt-2 text-on-surface-variant font-label-sm text-label-sm">
@@ -480,8 +457,8 @@ export function UploadPage() {
                         <span className="w-2 h-2 rounded-full bg-primary"></span> TikTok &amp; Reels
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-primary"></span> Google Drive
-                        Public Share
+                        <span className="w-2 h-2 rounded-full bg-primary"></span>{" "}
+                        {t.upload.gdrivePublic}
                       </span>
                     </div>
                   </div>
@@ -494,7 +471,7 @@ export function UploadPage() {
                       2
                     </span>
                     <h3 className="font-title-md text-title-md font-medium text-on-surface">
-                      {"Detection & Reframing Heuristics"}
+                      {t.upload.step2Title}
                     </h3>
                   </div>
                   <div className="flex items-center gap-2">
@@ -523,7 +500,7 @@ export function UploadPage() {
                   <div className="flex items-center justify-between font-label-md text-label-md">
                     <span className="text-on-surface font-medium">{t.upload.targetDuration}</span>
                     <span className="text-primary font-bold">
-                      {durationRange[0]}s — {durationRange[1]}s{" "}
+                      {durationRange[0]}s - {durationRange[1]}s{" "}
                       <span className="text-on-surface-variant font-normal text-xs">
                         (
                         {durationRange[1] <= 30
@@ -733,7 +710,7 @@ export function UploadPage() {
                             {t.upload.viralityThreshold}
                           </span>
                           <span className="text-primary font-bold">
-                            {viralityThreshold}% Minimum
+                            {t.upload.viralityMinimum.replace("{pct}", String(viralityThreshold))}
                           </span>
                         </div>
                         <Slider
@@ -824,21 +801,21 @@ export function UploadPage() {
                         <span
                           className={`font-title-sm text-title-sm ${active ? "font-bold" : "font-medium"}`}
                         >
-                          {r.title}
+                          {t.upload.ratios[r.id].title}
                         </span>
                         <span
                           className={`font-body-sm text-body-sm mt-0.5 ${active ? "text-on-secondary-container" : "text-on-surface-variant"}`}
                         >
-                          {r.size}
+                          {t.upload.ratios[r.id].size}
                         </span>
                         {active ? (
                           <span className="mt-2 inline-flex items-center gap-1 font-label-sm text-[10px] uppercase tracking-wider text-primary font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary"></span> Auto Face
-                            Lock
+                            <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>{" "}
+                            {t.upload.autoFaceLock}
                           </span>
                         ) : (
                           <span className="mt-2 text-on-surface-variant font-label-sm text-[10px]">
-                            {r.note}
+                            {t.upload.ratios[r.id].note}
                           </span>
                         )}
                       </label>
@@ -991,12 +968,12 @@ export function UploadPage() {
                             <span
                               className={`font-label-lg text-label-lg ${active ? "font-bold" : "font-medium"}`}
                             >
-                              {s.title}
+                              {t.upload.strategies[s.id].title}
                             </span>
                             <span
                               className={`font-body-sm text-body-sm leading-tight mt-0.5 ${active ? "text-on-primary-fixed-variant" : "text-on-surface-variant"}`}
                             >
-                              {s.desc}
+                              {t.upload.strategies[s.id].desc}
                             </span>
                           </div>
                         </button>
@@ -1015,7 +992,7 @@ export function UploadPage() {
                     className="p-2.5"
                     value={captionStyle}
                     onValueChange={setCaptionStyle}
-                    options={CAPTION_STYLES}
+                    options={captionStyles}
                     renderValue={(o) => (
                       <span className="flex items-center gap-2.5 min-w-0">
                         <span className="w-8 h-8 shrink-0 rounded-sm bg-primary text-on-primary flex items-center justify-center font-bold text-xs uppercase shadow-xs">
@@ -1051,11 +1028,11 @@ export function UploadPage() {
                     maxLength={MAX_INSTRUCTIONS}
                     value={instructions}
                     onChange={(e) => setInstructions(e.target.value)}
-                    placeholder="e.g. Focus on the key takeaway, avoid clips that mention pricing, keep the speaker's punchline intact..."
+                    placeholder={t.upload.instructionsPlaceholder}
                     className="w-full resize-y bg-surface-container rounded-lg px-3 py-2.5 text-on-surface font-body-md text-body-md focus:outline-hidden focus:ring-1 focus:ring-primary hover:bg-surface-container-high focus:bg-surface-container-lowest transition-colors"
                   />
                   <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    Optional guidance the AI follows when picking and cutting moments.
+                    {t.upload.instructionsNote}
                   </p>
                 </div>
               </div>
@@ -1069,28 +1046,29 @@ export function UploadPage() {
                 </div>
                 <div>
                   <h4 className="font-title-sm text-title-sm font-medium text-on-surface">
-                    Automated Production Summary
+                    {t.upload.summaryTitle}
                   </h4>{" "}
                   <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    Preset: {ratioLabel} • {captionSummary} • Facial Tracking ON • Duration:{" "}
-                    {durationRange[0]}s — {durationRange[1]}s • {targetClips}{" "}
-                    {targetClips === 1 ? "clip" : "clips"}
+                    {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
+                    {t.upload.facialTrackingOn} • {t.upload.durationLabel}: {durationRange[0]}s -{" "}
+                    {durationRange[1]}s • {targetClips}{" "}
+                    {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-space-sm shrink-0">
                 <div className="text-right hidden sm:block whitespace-nowrap">
                   <span className="font-label-sm text-label-sm text-outline block">
-                    Estimated compute
+                    {t.upload.estimatedCompute}
                   </span>{" "}
                   <span className="font-label-md text-label-md font-bold text-on-surface">
-                    AI Automated Pipeline
+                    {t.upload.pipelineName} ({activeAi.model})
                   </span>
                 </div>
                 <div
                   className="flex items-stretch h-11 rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
                   role="group"
-                  aria-label="Process actions"
+                  aria-label={t.upload.processActionsAria}
                 >
                   <button
                     className="flex items-center gap-1.5 pl-4 pr-3 whitespace-nowrap font-label-md text-label-md font-medium hover:bg-primary-container transition-colors cursor-pointer"

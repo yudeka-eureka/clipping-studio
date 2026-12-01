@@ -108,7 +108,7 @@ export function Dropdown<T extends string>({
             "origin-(--radix-select-content-transform-origin)",
           )}
         >
-          <SelectPrimitive.Viewport className="flex flex-col gap-0.5 p-1.5">
+          <SelectPrimitive.Viewport className="flex max-h-72 flex-col gap-0.5 overflow-y-auto p-1.5">
             {options.map((o) => (
               <SelectPrimitive.Item
                 key={o.value}

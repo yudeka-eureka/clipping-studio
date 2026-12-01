@@ -17,6 +17,8 @@ import {
   canRefreshVersions,
   keyProviderFor,
   maskApiKey,
+  mergeAvailableModels,
+  saveSelectedAiConfig,
   versionsFor,
   type HookProviderId,
   type KeyProvider,
@@ -274,7 +276,7 @@ function RuleCard({
 const DEFAULTS = {
   resolution: "1080p" as (typeof RES_OPTIONS)[number]["id"],
   provider: "gemini" as HookProviderId,
-  version: "gemini-1.5-pro",
+  version: "gemini-3.8-flash",
   captions: true,
   whisper: "medium" as WhisperModel,
   publish: true,
@@ -292,6 +294,8 @@ export function SettingsPage() {
   const [resolution, setResolution] = useState(DEFAULTS.resolution);
   const [provider, setProvider] = useState<HookProviderId>(DEFAULTS.provider);
   const [version, setVersion] = useState(DEFAULTS.version);
+  const [perProviderModels, setPerProviderModels] = useState<Partial<Record<HookProviderId, string>>>({});
+  const [liveModels, setLiveModels] = useState<Partial<Record<HookProviderId, string[]>>>({});
   const [refreshed, setRefreshed] = useState<Partial<Record<HookProviderId, boolean>>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [keyDialogOpen, setKeyDialogOpen] = useState(false);
@@ -341,12 +345,25 @@ export function SettingsPage() {
       .get()
       .then((cfg: StudioConfig) => {
         if (!mounted) return;
-        if (cfg.provider && cfg.provider in HOOK_PROVIDERS) {
-          setProvider(cfg.provider as HookProviderId);
+        const activeProv: HookProviderId =
+          cfg.provider && cfg.provider in HOOK_PROVIDERS
+            ? (cfg.provider as HookProviderId)
+            : DEFAULTS.provider;
+        setProvider(activeProv);
+
+        const provs = cfg.providers || {};
+        const modelMap: Partial<Record<HookProviderId, string>> = {};
+        for (const p of ["gemini", "openai", "anthropic"] as KeyProvider[]) {
+          if (provs[p]?.model) {
+            modelMap[p] = provs[p].model;
+          }
         }
-        if (cfg.model) {
-          setVersion(cfg.model);
-        }
+        const activeModel = cfg.model || modelMap[activeProv] || DEFAULTS.version;
+        modelMap[activeProv] = activeModel;
+        setPerProviderModels(modelMap);
+        setVersion(activeModel);
+        saveSelectedAiConfig(activeProv, activeModel);
+
         if (cfg.whisper_model) {
           setWhisper(cfg.whisper_model as WhisperModel);
         }
@@ -356,7 +373,6 @@ export function SettingsPage() {
         }
 
         // Check has_key from backend
-        const provs = cfg.providers || {};
         setApiKeys((prev) => {
           const next = { ...prev };
           for (const p of ["gemini", "openai", "anthropic"] as KeyProvider[]) {
@@ -375,6 +391,25 @@ export function SettingsPage() {
           }
           return next;
         });
+
+        // Auto-fetch full live available models for active provider when configured
+        const activeKp = keyProviderFor(activeProv);
+        if (activeKp && provs[activeKp]?.has_key) {
+          setRefreshing(true);
+          apiConfig
+            .getModels(activeKp)
+            .then((res) => {
+              if (!mounted) return;
+              if (res.models && res.models.length > 0) {
+                setLiveModels((m) => ({ ...m, [activeProv]: res.models }));
+                setRefreshed((r) => ({ ...r, [activeProv]: true }));
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (mounted) setRefreshing(false);
+            });
+        }
       })
       .catch(() => {});
 
@@ -440,38 +475,80 @@ export function SettingsPage() {
 
   const keyProvider = keyProviderFor(provider);
   const providerInfo = HOOK_PROVIDERS[provider] || HOOK_PROVIDERS.gemini;
-  const versions = versionsFor(provider, !!refreshed[provider]);
+  const versions = mergeAvailableModels(
+    provider,
+    liveModels[provider],
+    !!refreshed[provider],
+    version,
+    t.settings.liveModelHint,
+  );
   const versionInfo = versions.find((v) => v.id === version) ?? versions[0]!;
   const providerKey = keyProvider ? apiKeys[keyProvider] : "";
   const canRefresh = canRefreshVersions(provider, providerKey);
 
-  const changeProvider = (p: HookProviderId) => {
-    setProvider(p);
-    setVersion(versionsFor(p, !!refreshed[p])[0]!.id);
+  const selectVersion = (nextModel: string) => {
+    setVersion(nextModel);
+    setPerProviderModels((prev) => ({ ...prev, [provider]: nextModel }));
   };
 
-  const refreshVersions = async () => {
-    const p = provider;
+  const rawKeyFor = (kp: KeyProvider) => {
+    const val = (apiKeys[kp] || "").trim();
+    if (!val || val.startsWith("•") || val.startsWith("…")) return undefined;
+    return val;
+  };
+
+  const fetchModelsForProvider = async (
+    p: HookProviderId,
+    silent = false,
+    explicitKey?: string,
+  ) => {
+    const kp = keyProviderFor(p);
     setRefreshing(true);
     try {
-      if (keyProvider) {
-        const res = await apiConfig.getModels(keyProvider);
+      if (kp) {
+        const res = await apiConfig.getModels(kp, explicitKey ?? rawKeyFor(kp));
         if (res.models && res.models.length > 0) {
+          setLiveModels((m) => ({ ...m, [p]: res.models }));
           setRefreshed((r) => ({ ...r, [p]: true }));
-          toast.success(`Ditemukan model ${HOOK_PROVIDERS[p].label}`, {
-            description: `${res.models.length} model aktif tersedia.`,
-          });
+          if (!silent) {
+            toast.success(
+              t.settings.toastModelsFound.replace("{provider}", HOOK_PROVIDERS[p].label),
+              {
+                description: t.settings.toastModelsCount.replace(
+                  "{count}",
+                  String(res.models.length),
+                ),
+              },
+            );
+          }
           return;
         }
       }
       setRefreshed((r) => ({ ...r, [p]: true }));
-      toast(`${HOOK_PROVIDERS[p].label} model up to date.`);
+      if (!silent) {
+        toast(t.settings.toastModelsUpToDate.replace("{provider}", HOOK_PROVIDERS[p].label));
+      }
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal mengambil daftar model.");
+      if (!silent) {
+        toast.error(err instanceof Error ? err.message : t.settings.toastModelsError);
+      }
     } finally {
       setRefreshing(false);
     }
   };
+
+  const changeProvider = (p: HookProviderId) => {
+    setProvider(p);
+    const savedForProvider = perProviderModels[p];
+    const fallbackList = versionsFor(p, !!refreshed[p]);
+    setVersion(savedForProvider || fallbackList[0]!.id);
+    const kp = keyProviderFor(p);
+    if (kp && apiKeys[kp] && !liveModels[p]?.length) {
+      void fetchModelsForProvider(p, true);
+    }
+  };
+
+  const refreshVersions = () => fetchModelsForProvider(provider, false);
 
   const runTest = async (id: KeyId) => {
     if (id === "buffer") {
@@ -482,12 +559,25 @@ export function SettingsPage() {
 
     setKeyStatus((s) => ({ ...s, [id]: "pinging" }));
     try {
-      await apiConfig.getModels(id);
+      const res = await apiConfig.getModels(id, rawKeyFor(id));
+      if (res.models && res.models.length > 0) {
+        setLiveModels((m) => ({ ...m, [id as HookProviderId]: res.models }));
+        setRefreshed((r) => ({ ...r, [id as HookProviderId]: true }));
+      }
       setKeyStatus((s) => ({ ...s, [id]: "ok" }));
-      toast.success(`Koneksi ${HOOK_PROVIDERS[id as HookProviderId]?.label || id} Berhasil!`);
+      toast.success(
+        t.settings.toastConnectOk.replace(
+          "{provider}",
+          HOOK_PROVIDERS[id as HookProviderId]?.label || id,
+        ),
+      );
     } catch (err: unknown) {
       setKeyStatus((s) => ({ ...s, [id]: "idle" }));
-      toast.error(err instanceof Error ? err.message : `Koneksi gagal. Periksa API key ${id}.`);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t.settings.toastConnectError.replace("{provider}", id),
+      );
     }
   };
 
@@ -496,9 +586,9 @@ export function SettingsPage() {
     if (!file) return;
     try {
       await updatePhoto(file);
-      toast.success("Foto profil berhasil diperbarui.");
+      toast.success(t.settings.toastAvatarOk);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal mengunggah foto profil.");
+      toast.error(err instanceof Error ? err.message : t.settings.toastAvatarError);
     }
   };
 
@@ -506,11 +596,11 @@ export function SettingsPage() {
     try {
       const res = await apiAuth.regenerateToken();
       await refreshUser();
-      toast.success("Credential token berhasil diperbarui!", {
-        description: `Token baru: ${res.credential_token.slice(0, 10)}...`,
+      toast.success(t.settings.toastTokenOk, {
+        description: `Token: ${res.credential_token.slice(0, 10)}...`,
       });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal memperbarui token.");
+      toast.error(err instanceof Error ? err.message : t.settings.toastTokenError);
     }
   };
 
@@ -525,10 +615,19 @@ export function SettingsPage() {
         await updateDisplayName(displayNameInput.trim());
       }
 
-      // 2. Save global config
+      // 2. Sync per-user AI provider + model credentials (persists in DB & encrypted cookie)
+      const chosenModel = versionInfo.id;
+      if (keyProvider) {
+        await apiConfig.saveAiCredentials({
+          provider: keyProvider,
+          model: chosenModel,
+        });
+      }
+
+      // 3. Save global / pipeline config (.env / whisper / buffer)
       await apiConfig.save({
-        provider: provider in HOOK_PROVIDERS && keyProvider ? provider : undefined,
-        model: version,
+        provider: keyProvider ? provider : undefined,
+        model: chosenModel,
         whisper_model: whisper,
         buffer_api_key:
           publish && apiKeys.buffer && !apiKeys.buffer.startsWith("••••")
@@ -536,7 +635,9 @@ export function SettingsPage() {
             : undefined,
       });
 
-      // 3. Save Media Credentials
+      saveSelectedAiConfig(provider, chosenModel);
+
+      // 4. Save Media Credentials
       if (storage === "standard") {
         await apiConfig.saveMediaCredentials({ host: "default" });
       } else if (storage === "cloudinary") {
@@ -575,9 +676,9 @@ export function SettingsPage() {
 
       setSaved(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
-      toast.success("Pengaturan berhasil disimpan.");
+      toast.success(t.settings.toastSaved);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan pengaturan.");
+      toast.error(err instanceof Error ? err.message : t.settings.toastSaveError);
     }
   };
 
@@ -1146,14 +1247,14 @@ export function SettingsPage() {
                     <div className="flex items-center gap-space-xs">
                       <div className="flex-1 min-w-0">
                         <Dropdown
-                          key={provider}
+                          key={`${provider}-${versions.length}`}
                           id="hook-version"
                           icon="neurology"
                           iconClassName="text-primary text-[20px]"
                           tone="container"
                           size="md"
                           value={versionInfo.id}
-                          onValueChange={setVersion}
+                          onValueChange={selectVersion}
                           options={versions.map((v) => ({
                             value: v.id,
                             label: v.label,
@@ -1164,7 +1265,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         onClick={refreshVersions}
-                        disabled={refreshing}
+                        disabled={refreshing || !canRefresh}
                         aria-label={t.settings.refreshModels}
                         title={t.settings.refreshModels}
                         className="shrink-0 h-11 w-11 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center transition-colors hover:bg-secondary-fixed cursor-pointer disabled:opacity-50"
@@ -1178,8 +1279,11 @@ export function SettingsPage() {
                     </div>
                   </Field>
 
-                  <div className="flex items-start justify-between gap-space-sm font-label-sm text-label-sm text-on-surface-variant">
-                    <span>{versionInfo.hint}</span>
+                  <div className="flex items-center justify-between gap-space-sm font-label-sm text-label-sm text-on-surface-variant">
+                    <span>{refreshing ? t.settings.loadingModels : versionInfo.hint}</span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface-container text-[11px] font-medium text-on-surface-variant">
+                      {t.settings.modelCountHint.replace("{count}", String(versions.length))}
+                    </span>
                   </div>
                 </div>
 
@@ -1303,9 +1407,12 @@ export function SettingsPage() {
               });
               setApiKeys((k) => ({ ...k, [keyProvider]: key }));
               setKeyStatus((st) => ({ ...st, [keyProvider]: "idle" }));
-              toast.success(`${providerInfo.label} API key tersimpan.`);
+              toast.success(
+                t.settings.toastKeySaved.replace("{provider}", providerInfo.label),
+              );
+              void fetchModelsForProvider(provider, true, key);
             } catch (err: unknown) {
-              toast.error(err instanceof Error ? err.message : "Gagal menyimpan API key.");
+              toast.error(err instanceof Error ? err.message : t.settings.toastKeySaveError);
             }
           }}
           onRemove={async () => {
@@ -1313,9 +1420,9 @@ export function SettingsPage() {
               await apiConfig.deleteAiCredentials(keyProvider);
               setApiKeys((k) => ({ ...k, [keyProvider]: "" }));
               setKeyStatus((st) => ({ ...st, [keyProvider]: "idle" }));
-              toast.info(`${providerInfo.label} API key dihapus.`);
+              toast.info(t.settings.toastKeyRemoved.replace("{provider}", providerInfo.label));
             } catch (err: unknown) {
-              toast.error(err instanceof Error ? err.message : "Gagal menghapus API key.");
+              toast.error(err instanceof Error ? err.message : t.settings.toastKeyRemoveError);
             }
           }}
         />

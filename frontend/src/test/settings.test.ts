@@ -7,6 +7,7 @@ import {
   canRefreshVersions,
   keyProviderFor,
   maskApiKey,
+  mergeAvailableModels,
   versionsFor,
   validatePasswordChange,
 } from "@/lib/settings";
@@ -40,6 +41,19 @@ describe("model versions", () => {
   });
   it("saved keys show only the last 4 characters", () => {
     expect(maskApiKey("sk-proj-abcd1234")).toBe("••••••••1234");
+  });
+  it("merges full live model list without truncating to 3 items", () => {
+    const live = [
+      "gemini-3.8-flash",
+      "gemini-3.7-flash",
+      "gemini-3.6-flash",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-custom-exp",
+    ];
+    const merged = mergeAvailableModels("gemini", live, true, "gemini-3.7-flash");
+    expect(merged.map((m) => m.id)).toEqual(live);
+    expect(merged.find((m) => m.id === "gemini-custom-exp")?.label).toBe("Gemini Custom Exp");
   });
 });
 

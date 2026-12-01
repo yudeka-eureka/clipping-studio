@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import shutil
 import time
@@ -18,6 +19,7 @@ from .jobs import store
 # Satu analisis penuh sekaligus; render klip boleh paralel terbatas.
 MAX_CONCURRENT_JOBS = max(1, int(os.environ.get("MAX_CONCURRENT_JOBS", "1")))
 MAX_CONCURRENT_RENDERS = max(1, int(os.environ.get("MAX_CONCURRENT_RENDERS", "1")))
+ANALYZE_PROGRESS_INTERVAL = 2.0
 pipeline_lock = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 render_lock = asyncio.Semaphore(MAX_CONCURRENT_RENDERS)
 
@@ -28,6 +30,90 @@ def api_key() -> str:
 
 def model_name() -> str:
     return analysis.model_name()
+
+
+def _default_cookies_path() -> Path:
+    return store.DATA_DIR.parent / "cookies.txt"
+
+
+def _resolve_cookies_file_path(raw_path: str) -> Path:
+    path = Path(raw_path).expanduser()
+    if not path.is_absolute() and not path.exists():
+        candidate = Path(__file__).resolve().parent.parent / path
+        if candidate.exists():
+            return candidate
+    return path
+
+
+def _resolve_ytdlp_cookies_source() -> tuple[str, str] | None:
+    """Resolve configured yt-dlp cookie source from env or data/cookies.txt."""
+    cookies_file = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+    if cookies_file:
+        path = _resolve_cookies_file_path(cookies_file)
+        if not path.is_file():
+            raise RuntimeError(f"File cookies yt-dlp tidak ditemukan: {cookies_file}")
+        return ("file", str(path))
+
+    default_path = _default_cookies_path()
+    if default_path.is_file() and default_path.stat().st_size > 0:
+        return ("file", str(default_path))
+
+    raw_cookies = os.environ.get("YTDLP_COOKIES", "").strip()
+    if raw_cookies:
+        if "\n" not in raw_cookies and "\\n" in raw_cookies:
+            raw_cookies = raw_cookies.replace("\\n", "\n")
+        return ("raw", raw_cookies + ("\n" if not raw_cookies.endswith("\n") else ""))
+
+    browser_spec = os.environ.get("YTDLP_COOKIES_FROM_BROWSER", "").strip()
+    if browser_spec:
+        return ("browser", browser_spec)
+
+    return None
+
+
+def ytdlp_cookies_info() -> dict[str, str | bool]:
+    """Return non-sensitive yt-dlp cookie configuration status for diagnostics."""
+    cookies_file = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+    if cookies_file:
+        path = _resolve_cookies_file_path(cookies_file)
+        exists = path.is_file()
+        return {
+            "configured": exists,
+            "source": "env_file",
+            "detail": str(path) if exists else f"file tidak ditemukan: {cookies_file}",
+        }
+
+    default_path = _default_cookies_path()
+    if default_path.is_file() and default_path.stat().st_size > 0:
+        return {"configured": True, "source": "default_file", "detail": str(default_path)}
+
+    if os.environ.get("YTDLP_COOKIES", "").strip():
+        return {"configured": True, "source": "env_raw", "detail": "YTDLP_COOKIES"}
+
+    browser_spec = os.environ.get("YTDLP_COOKIES_FROM_BROWSER", "").strip()
+    if browser_spec:
+        return {"configured": True, "source": "browser", "detail": browser_spec}
+
+    return {"configured": False, "source": "none", "detail": str(default_path)}
+
+
+def _is_youtube_bot_error(exc: Exception) -> bool:
+    normalized = str(exc).replace("’", "'").lower()
+    return "confirm you're not a bot" in normalized or "sign in to confirm" in normalized
+
+
+def _youtube_bot_error_message(*, has_cookies: bool) -> str:
+    if has_cookies:
+        return (
+            "Cookies YouTube ditolak atau sudah kedaluwarsa (YouTube masih meminta verifikasi bot). "
+            "Ekspor ulang cookies.txt terbaru dari browser yang login YouTube ke data/cookies.txt "
+            "atau perbarui YTDLP_COOKIES_FILE."
+        )
+    return (
+        "YouTube meminta verifikasi akun/bot pada IP server ini. "
+        "Ekspor cookies YouTube (format Netscape cookies.txt) dari browser Anda, lalu simpan ke "
+        "data/cookies.txt atau atur YTDLP_COOKIES_FILE di .env."
+    )
 
 
 def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
@@ -89,7 +175,29 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
         "progress_hooks": [hook],
         "socket_timeout": 30,
     }
+    temp_cookie_file: Path | None = None
+    has_cookies = False
     try:
+        cookie_source = _resolve_ytdlp_cookies_source()
+        if cookie_source:
+            kind, value = cookie_source
+            if kind in ("file", "raw"):
+                out_dir.mkdir(parents=True, exist_ok=True)
+                # Copy per job so read-only Docker mounts and concurrent downloads stay safe.
+                temp_cookie_file = out_dir / ".ytdlp_cookies.txt"
+                if kind == "file":
+                    shutil.copyfile(value, temp_cookie_file)
+                else:
+                    temp_cookie_file.write_text(value, encoding="utf-8")
+                os.chmod(temp_cookie_file, 0o600)
+                opts["cookiefile"] = str(temp_cookie_file)
+                has_cookies = True
+            elif kind == "browser":
+                parts = tuple(p.strip() for p in value.split(":", 1) if p.strip())
+                if parts:
+                    opts["cookiesfrombrowser"] = parts
+                    has_cookies = True
+
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
             if reject_reason:
@@ -109,14 +217,19 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
                 f"batas maksimum ({int(max_filesize / (1024 * 1024))} MB)."
             )
         return src_file
-    except Exception:
+    except Exception as exc:
         # Batalkan unduhan dan bersihkan file unduhan parsial / sumber secara aman
         for f in out_dir.glob("source.*"):
             try:
                 f.unlink(missing_ok=True)
             except OSError:
                 pass
+        if _is_youtube_bot_error(exc):
+            raise RuntimeError(_youtube_bot_error_message(has_cookies=has_cookies)) from exc
         raise
+    finally:
+        if temp_cookie_file is not None:
+            temp_cookie_file.unlink(missing_ok=True)
 
 
 def _sanitize(suggestions: list[gemini.ClipSuggestion], duration: float, opts: dict) -> list[gemini.ClipSuggestion]:
@@ -449,8 +562,14 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
             model = context.get("model") or analysis.model_name(provider)
             label = analysis.PROVIDERS[provider]["label"]
 
+            async def _update_state(msg: str) -> None:
+                await store.progress(job, float(job.get("progress") or 0.0), msg)
+
             def on_state(msg: str) -> None:
-                asyncio.run_coroutine_threadsafe(store.progress(job, 0, msg), loop)
+                asyncio.run_coroutine_threadsafe(_update_state(msg), loop)
+
+            def on_upload_progress(p: float) -> None:
+                asyncio.run_coroutine_threadsafe(store.progress(job, p), loop)
 
             if analysis.needs_transcript(provider):
                 # Claude & ChatGPT tidak bisa menonton video: pakai transkrip lokal + beberapa frame.
@@ -473,8 +592,9 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
                     timeout=stage_timeout,
                 )
                 await store.log(job, f"Transkrip {len(words)} kata + {len(frames)} frame siap untuk {label}.")
-                await store.update(job, status="analyzing",
-                                   stage=f"AI ({model}) sedang membaca transkrip & memilih momen…", progress=0)
+                analyze_stage = f"AI ({model}) sedang membaca transkrip & memilih momen…"
+                analyze_start_progress = 0.15
+                await store.update(job, status="analyzing", stage=analyze_stage, progress=analyze_start_progress)
                 analyze_args = (None, opts, meta["duration"], words, frames, on_state)
             else:
                 # 2. Proxy kecil untuk analisis AI
@@ -488,15 +608,27 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
                 await store.log(job, f"Proxy siap ({proxy.stat().st_size / 1e6:.1f} MB).")
 
                 # 3. Upload + analisis Gemini
-                await store.update(job, status="analyzing", stage="Mengunggah ke Gemini…", progress=0)
+                await store.update(job, status="analyzing", stage="Mengunggah ke Gemini…", progress=0.05)
                 uploaded = await asyncio.wait_for(
-                    asyncio.to_thread(gemini.upload_video, key, proxy, on_state),
+                    asyncio.to_thread(gemini.upload_video, key, proxy, on_state, on_upload_progress),
                     timeout=ai_stage_timeout,
                 )
                 await store.log(job, f"Video diterima Gemini. Menganalisis dengan {model}…")
-                await store.update(job, stage=f"AI ({model}) sedang menonton & memilih momen…", progress=0)
+                analyze_stage = f"AI ({model}) sedang menonton & memilih momen…"
+                analyze_start_progress = 0.40
+                await store.update(job, stage=analyze_stage, progress=analyze_start_progress)
                 analyze_args = (uploaded, opts, meta["duration"], None, None, on_state)
 
+            async def _analyze_progress_heartbeat() -> None:
+                started_at = time.monotonic()
+                est_sec = max(20.0, min(180.0, float(meta.get("duration") or 60.0) * 0.25))
+                while True:
+                    await asyncio.sleep(ANALYZE_PROGRESS_INTERVAL)
+                    elapsed = time.monotonic() - started_at
+                    pct = analyze_start_progress + (0.95 - analyze_start_progress) * (1.0 - math.exp(-elapsed / est_sec))
+                    await store.progress(job, round(min(0.95, pct), 3), analyze_stage)
+
+            heartbeat_task = asyncio.create_task(_analyze_progress_heartbeat())
             try:
                 result, usage = await asyncio.wait_for(
                     asyncio.to_thread(
@@ -504,9 +636,16 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
                         api_key_value=key, model=model),
                     timeout=ai_stage_timeout,
                 )
+                await store.progress(job, 1.0, analyze_stage)
             except analysis.AnalysisError as e:
                 await record_usage(job, e.usage)
                 raise
+            finally:
+                heartbeat_task.cancel()
+                try:
+                    await heartbeat_task
+                except asyncio.CancelledError:
+                    pass
             await record_usage(job, usage)
             suggestions = _sanitize(result.clips, meta["duration"], opts)
             if not suggestions:

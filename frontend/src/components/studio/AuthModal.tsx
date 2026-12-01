@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth, type AuthModalMode } from "@/lib/auth-context";
+import { useI18n } from "@/lib/i18n";
 
 interface AuthModalProps {
   isOpen?: boolean;
@@ -33,6 +34,7 @@ export function AuthModal({
     login,
     register,
   } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const show = isOpen !== undefined ? isOpen : contextOpen;
@@ -79,21 +81,21 @@ export function AuthModal({
 
     if (isRegister) {
       if (!username.trim()) {
-        setErrorMsg("Username wajib diisi.");
+        setErrorMsg(t.auth.errUsernameRequired);
         return;
       }
       if (username.trim().length < 3) {
-        setErrorMsg("Username minimal 3 karakter.");
+        setErrorMsg(t.auth.errUsernameMin);
         return;
       }
       if (!agreeTerms) {
-        setErrorMsg("Anda harus menyetujui Ketentuan Layanan.");
+        setErrorMsg(t.auth.errAgreeTerms);
         return;
       }
     }
 
     if (password.length < 8) {
-      setErrorMsg("Kata sandi minimal 8 karakter.");
+      setErrorMsg(t.auth.errPasswordMin);
       return;
     }
 
@@ -101,13 +103,13 @@ export function AuthModal({
     try {
       if (isRegister) {
         await register(username.trim(), email.trim(), password);
-        toast.success("Akun berhasil dibuat!", {
-          description: "Selamat datang di Clipping Studio.",
+        toast.success(t.auth.toastAccountCreated, {
+          description: t.auth.toastWelcomeStudio,
         });
       } else {
         await login(email.trim(), password);
-        toast.success("Berhasil masuk!", {
-          description: "Selamat datang kembali ke Clipping Studio.",
+        toast.success(t.auth.toastSignedIn, {
+          description: t.auth.toastWelcomeBack,
         });
       }
       if (onSuccess) {
@@ -122,7 +124,7 @@ export function AuthModal({
         }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Terjadi kesalahan saat autentikasi.";
+      const msg = err instanceof Error ? err.message : t.auth.errAuth;
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
@@ -151,7 +153,7 @@ export function AuthModal({
         <div className="relative bg-surface-container-lowest rounded-[28px] shadow-2xl shadow-on-surface/30 border border-outline-variant/40 px-space-lg py-space-lg sm:p-space-xl transition-all duration-300">
           {!forced && (
             <button
-              aria-label="Close modal"
+              aria-label={t.auth.closeModal}
               onClick={handleClose}
               className="absolute top-4 right-4 w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
               type="button"
@@ -181,12 +183,10 @@ export function AuthModal({
                 className="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight"
                 id="modal-title"
               >
-                {isRegister ? "Welcome to Clipping Studio" : "Welcome back"}
+                {isRegister ? t.auth.welcomeTitle : t.auth.welcomeBackTitle}
               </h1>
               <p className="font-body-md text-body-md text-on-surface-variant max-w-[340px] mt-1">
-                {isRegister
-                  ? "Transform long-form videos into viral clips in seconds."
-                  : "Sign in to pick up where your clip queue left off."}
+                {isRegister ? t.auth.registerDesc : t.auth.signinDesc}
               </p>
             </div>
           </div>
@@ -207,7 +207,7 @@ export function AuthModal({
                 role="tab"
                 type="button"
               >
-                Sign In
+                {t.auth.signInTab}
               </button>
               <button
                 aria-selected={isRegister}
@@ -220,7 +220,7 @@ export function AuthModal({
                 role="tab"
                 type="button"
               >
-                Create Account
+                {t.auth.createAccountTab}
               </button>
             </div>
           </div>
@@ -254,7 +254,7 @@ export function AuthModal({
                 </div>
                 <div className="flex items-center justify-between px-space-xs pt-1">
                   <span className="font-label-sm text-label-sm text-on-surface-variant">
-                    Unique creator handle
+                    {t.auth.uniqueHandle}
                   </span>
                   <span className="font-label-sm text-label-sm text-primary font-medium tracking-wide">
                     @{username || "handle"}
@@ -268,7 +268,9 @@ export function AuthModal({
                   className="peer w-full h-14 bg-surface-container-low text-on-surface font-body-md text-body-md rounded-xl pl-12 pr-4 outline-hidden focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary transition-all duration-150"
                   id="email-input"
                   name="email"
-                  placeholder={isRegister ? "alex@creativestudio.ai" : "Username or Email"}
+                  placeholder={
+                    isRegister ? t.auth.emailPlaceholder : t.auth.emailOrUserPlaceholder
+                  }
                   required
                   type={isRegister ? "email" : "text"}
                   value={email}
@@ -296,7 +298,7 @@ export function AuthModal({
                   lock_outline
                 </span>
                 <button
-                  aria-label="Toggle password visibility"
+                  aria-label={t.auth.togglePassword}
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-3.5 p-1 text-on-surface-variant hover:text-primary transition-colors rounded-full focus:outline-hidden cursor-pointer"
                   type="button"
@@ -310,9 +312,7 @@ export function AuthModal({
                 className="font-label-sm text-label-sm text-on-surface-variant px-space-xs pt-1"
                 id="password-helper-text"
               >
-                {isRegister
-                  ? "At least 8 characters with numbers & symbols"
-                  : "Enter your account password."}
+                {isRegister ? t.auth.passwordMinHint : t.auth.passwordEnterHint}
               </p>
             </div>
             {isRegister && (
@@ -340,10 +340,14 @@ export function AuthModal({
                   className="font-body-sm text-body-sm text-on-surface-variant leading-tight cursor-pointer pt-0.5"
                   htmlFor="terms-checkbox"
                 >
-                  I agree to Clipping Studio{" "}
-                  <span className="text-primary hover:underline font-medium">Terms of Service</span>{" "}
-                  and{" "}
-                  <span className="text-primary hover:underline font-medium">Privacy Policy</span>
+                  {t.auth.agreePrefix}{" "}
+                  <span className="text-primary hover:underline font-medium">
+                    {t.auth.termsOfService}
+                  </span>{" "}
+                  {t.auth.and}{" "}
+                  <span className="text-primary hover:underline font-medium">
+                    {t.auth.privacyPolicy}
+                  </span>
                 </label>
               </div>
             )}
@@ -354,7 +358,11 @@ export function AuthModal({
               disabled={submitting}
             >
               <span id="submit-button-text">
-                {submitting ? "Processing..." : isRegister ? "Create Free Account" : "Sign In"}
+                {submitting
+                  ? t.auth.processingBtn
+                  : isRegister
+                    ? t.auth.createFreeAccount
+                    : t.auth.signInBtn}
               </span>
               <span
                 className={`material-symbols-outlined text-[18px] ${submitting ? "animate-spin" : ""}`}
@@ -367,7 +375,7 @@ export function AuthModal({
           <div className="mt-space-lg text-center space-y-1">
             <p className="font-body-sm text-body-sm text-on-surface-variant">
               <span id="footer-lead-text">
-                {isRegister ? "Already have an account?" : "New to Clipping Studio?"}
+                {isRegister ? t.auth.alreadyHaveAccount : t.auth.newToStudio}
               </span>{" "}
               <button
                 className="text-primary font-medium hover:underline ml-1 cursor-pointer"
@@ -378,7 +386,7 @@ export function AuthModal({
                   setErrorMsg(null);
                 }}
               >
-                {isRegister ? "Sign in" : "Create account"}
+                {isRegister ? t.auth.signInLink : t.auth.createAccountLink}
               </button>
             </p>
           </div>
@@ -391,9 +399,7 @@ export function AuthModal({
           >
             verified_user
           </span>
-          <span className="font-label-sm text-label-sm">
-            Enterprise 256-bit encryption • Secure Authentication
-          </span>
+          <span className="font-label-sm text-label-sm">{t.auth.securityBadge}</span>
         </div>
       </div>
     </div>

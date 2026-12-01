@@ -215,3 +215,101 @@ def test_download_cleans_up_files_on_error(tmp_path, monkeypatch):
 
     # Pastikan file sisa telah dibersihkan
     assert not partial_file.exists()
+
+
+def test_download_uses_ytdlp_cookies_file_and_cleans_temp_copy(tmp_path, monkeypatch):
+    job_dir = tmp_path / "jobs" / "job-cookies"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    cookies_src = tmp_path / "readonly_cookies.txt"
+    cookies_src.write_text("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n", encoding="utf-8")
+    cookies_src.chmod(0o444)
+
+    monkeypatch.setattr(store, "dir", lambda jid: job_dir)
+    monkeypatch.setenv("YTDLP_COOKIES_FILE", str(cookies_src))
+
+    captured_opts = {}
+
+    def fake_ydl(opts):
+        captured_opts.update(opts)
+        assert Path(opts["cookiefile"]).is_file()
+        assert Path(opts["cookiefile"]) != cookies_src
+        (job_dir / "source.mp4").write_bytes(b"video")
+        mock_inst = MagicMock()
+        mock_inst.__enter__.return_value = mock_inst
+        mock_inst.extract_info.return_value = {"title": "Sample"}
+        return mock_inst
+
+    with patch("yt_dlp.YoutubeDL", side_effect=fake_ydl):
+        src = pipeline._download({"id": "job-cookies", "name": "x"}, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", MagicMock())
+
+    assert src == job_dir / "source.mp4"
+    assert not Path(captured_opts["cookiefile"]).exists()
+
+
+def test_download_uses_default_cookies_raw_env_and_browser(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    jobs_dir = data_root / "jobs"
+    job_dir = jobs_dir / "job-1"
+    job_dir.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(store, "DATA_DIR", jobs_dir)
+    monkeypatch.setattr(store, "dir", lambda jid: job_dir)
+    monkeypatch.delenv("YTDLP_COOKIES_FILE", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES_FROM_BROWSER", raising=False)
+
+    # 1. Default data/cookies.txt
+    default_cookies = data_root / "cookies.txt"
+    default_cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    assert pipeline._resolve_ytdlp_cookies_source() == ("file", str(default_cookies))
+    assert pipeline.ytdlp_cookies_info()["configured"] is True
+
+    # 2. Raw YTDLP_COOKIES env fallback when default file is absent
+    default_cookies.unlink()
+    monkeypatch.setenv("YTDLP_COOKIES", "# Netscape HTTP Cookie File\\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\txyz")
+    kind, val = pipeline._resolve_ytdlp_cookies_source()
+    assert kind == "raw"
+    assert "\n.youtube.com" in val
+
+    # 3. Browser fallback
+    monkeypatch.delenv("YTDLP_COOKIES", raising=False)
+    monkeypatch.setenv("YTDLP_COOKIES_FROM_BROWSER", "chrome:Default")
+    assert pipeline._resolve_ytdlp_cookies_source() == ("browser", "chrome:Default")
+
+
+def test_download_raises_clear_error_on_missing_cookies_file(tmp_path, monkeypatch):
+    job_dir = tmp_path / "job-missing-cookies"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(store, "dir", lambda jid: job_dir)
+    monkeypatch.setenv("YTDLP_COOKIES_FILE", str(tmp_path / "does_not_exist.txt"))
+
+    with pytest.raises(RuntimeError, match="tidak ditemukan"):
+        pipeline._download({"id": "job-missing-cookies", "name": "x"}, "https://www.youtube.com/watch?v=qnk33edxpZs", MagicMock())
+
+
+def test_download_translates_youtube_bot_check_error(tmp_path, monkeypatch):
+    job_dir = tmp_path / "job-bot"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path / "data_empty" / "jobs")
+    monkeypatch.setattr(store, "dir", lambda jid: job_dir)
+    monkeypatch.delenv("YTDLP_COOKIES_FILE", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES_FROM_BROWSER", raising=False)
+
+    bot_err = RuntimeError("ERROR: [youtube] qnk33edxpZs: Sign in to confirm you’re not a bot.")
+    with patch("yt_dlp.YoutubeDL") as mock_ydl:
+        mock_inst = MagicMock()
+        mock_inst.__enter__.return_value = mock_inst
+        mock_inst.extract_info.side_effect = bot_err
+        mock_ydl.return_value = mock_inst
+
+        with pytest.raises(RuntimeError, match="YTDLP_COOKIES_FILE"):
+            pipeline._download({"id": "job-bot", "name": "x"}, "https://www.youtube.com/watch?v=qnk33edxpZs", MagicMock())
+
+        # With cookies already configured, message should indicate expired/rejected cookies
+        cookies_src = tmp_path / "cookies.txt"
+        cookies_src.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+        monkeypatch.setenv("YTDLP_COOKIES_FILE", str(cookies_src))
+
+        with pytest.raises(RuntimeError, match="kedaluwarsa"):
+            pipeline._download({"id": "job-bot", "name": "x"}, "https://www.youtube.com/watch?v=qnk33edxpZs", MagicMock())

@@ -16,7 +16,7 @@ def client(api_key: str) -> anthropic.Anthropic:
 
 
 def list_models(api_key: str) -> list[str]:
-    return [m.id for m in client(api_key).models.list()]
+    return [m.id for m in client(api_key).with_options(timeout=15.0).models.list()]
 
 
 def analyze(api_key: str, model: str, opts: dict, duration: float, words: list[dict],

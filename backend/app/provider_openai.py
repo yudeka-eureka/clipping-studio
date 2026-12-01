@@ -16,7 +16,7 @@ def client(api_key: str) -> openai.OpenAI:
 
 
 def list_models(api_key: str) -> list[str]:
-    names = [m.id for m in client(api_key).models.list()]
+    names = [m.id for m in client(api_key).with_options(timeout=15.0).models.list()]
     return sorted((n for n in names if n.startswith("gpt") or n.startswith("o")), reverse=True)
 
 
