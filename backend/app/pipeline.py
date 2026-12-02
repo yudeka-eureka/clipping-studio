@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import math
 import os
 import shutil
@@ -20,8 +21,41 @@ from .jobs import store
 MAX_CONCURRENT_JOBS = max(1, int(os.environ.get("MAX_CONCURRENT_JOBS", "1")))
 MAX_CONCURRENT_RENDERS = max(1, int(os.environ.get("MAX_CONCURRENT_RENDERS", "1")))
 ANALYZE_PROGRESS_INTERVAL = 2.0
+DEFAULT_AI_RETRY_DELAYS: tuple[float, ...] = (60.0, 180.0, 300.0)
 pipeline_lock = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 render_lock = asyncio.Semaphore(MAX_CONCURRENT_RENDERS)
+
+
+def ai_retry_delays() -> list[float]:
+    raw = os.environ.get("AI_RETRY_DELAYS_SECONDS", "").strip()
+    if raw:
+        parsed: list[float] = []
+        for part in raw.split(","):
+            try:
+                val = float(part.strip())
+                if val > 0:
+                    parsed.append(val)
+            except ValueError:
+                continue
+        if parsed:
+            return parsed
+    return list(DEFAULT_AI_RETRY_DELAYS)
+
+
+def ai_high_demand_max_retries() -> int:
+    delays = ai_retry_delays()
+    raw = os.environ.get("AI_HIGH_DEMAND_MAX_RETRIES", "").strip()
+    if raw:
+        try:
+            return max(0, min(10, int(raw)))
+        except ValueError:
+            pass
+    return len(delays)
+
+
+def ai_retry_delay_seconds(attempt_index: int) -> float:
+    delays = ai_retry_delays()
+    return delays[min(max(0, attempt_index), len(delays) - 1)]
 
 
 def api_key() -> str:
@@ -32,8 +66,11 @@ def model_name() -> str:
     return analysis.model_name()
 
 
-def _default_cookies_path() -> Path:
-    return store.DATA_DIR.parent / "cookies.txt"
+def _default_cookies_paths() -> list[Path]:
+    return [
+        store.DATA_DIR.parent / "cookies.txt",
+        Path(__file__).resolve().parent.parent / "cookies" / "cookies.txt",
+    ]
 
 
 def _resolve_cookies_file_path(raw_path: str) -> Path:
@@ -45,8 +82,16 @@ def _resolve_cookies_file_path(raw_path: str) -> Path:
     return path
 
 
+def _decode_b64_cookies(raw_b64: str) -> str:
+    try:
+        decoded = base64.b64decode(raw_b64.strip(), validate=True).decode("utf-8")
+    except Exception as exc:
+        raise RuntimeError("Nilai YTDLP_COOKIES_B64 tidak valid (harus base64 UTF-8).") from exc
+    return decoded + ("\n" if decoded and not decoded.endswith("\n") else "")
+
+
 def _resolve_ytdlp_cookies_source() -> tuple[str, str] | None:
-    """Resolve configured yt-dlp cookie source from env or data/cookies.txt."""
+    """Resolve configured yt-dlp cookie source from env, data/cookies.txt, or cookies/cookies.txt."""
     cookies_file = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
     if cookies_file:
         path = _resolve_cookies_file_path(cookies_file)
@@ -54,9 +99,13 @@ def _resolve_ytdlp_cookies_source() -> tuple[str, str] | None:
             raise RuntimeError(f"File cookies yt-dlp tidak ditemukan: {cookies_file}")
         return ("file", str(path))
 
-    default_path = _default_cookies_path()
-    if default_path.is_file() and default_path.stat().st_size > 0:
-        return ("file", str(default_path))
+    for default_path in _default_cookies_paths():
+        if default_path.is_file() and default_path.stat().st_size > 0:
+            return ("file", str(default_path))
+
+    raw_b64 = os.environ.get("YTDLP_COOKIES_B64", "").strip()
+    if raw_b64:
+        return ("raw", _decode_b64_cookies(raw_b64))
 
     raw_cookies = os.environ.get("YTDLP_COOKIES", "").strip()
     if raw_cookies:
@@ -83,9 +132,13 @@ def ytdlp_cookies_info() -> dict[str, str | bool]:
             "detail": str(path) if exists else f"file tidak ditemukan: {cookies_file}",
         }
 
-    default_path = _default_cookies_path()
-    if default_path.is_file() and default_path.stat().st_size > 0:
-        return {"configured": True, "source": "default_file", "detail": str(default_path)}
+    default_paths = _default_cookies_paths()
+    for default_path in default_paths:
+        if default_path.is_file() and default_path.stat().st_size > 0:
+            return {"configured": True, "source": "default_file", "detail": str(default_path)}
+
+    if os.environ.get("YTDLP_COOKIES_B64", "").strip():
+        return {"configured": True, "source": "env_b64", "detail": "YTDLP_COOKIES_B64"}
 
     if os.environ.get("YTDLP_COOKIES", "").strip():
         return {"configured": True, "source": "env_raw", "detail": "YTDLP_COOKIES"}
@@ -94,7 +147,7 @@ def ytdlp_cookies_info() -> dict[str, str | bool]:
     if browser_spec:
         return {"configured": True, "source": "browser", "detail": browser_spec}
 
-    return {"configured": False, "source": "none", "detail": str(default_path)}
+    return {"configured": False, "source": "none", "detail": str(default_paths[0])}
 
 
 def _is_youtube_bot_error(exc: Exception) -> bool:
@@ -536,148 +589,230 @@ async def record_usage(job: dict, usage: dict) -> None:
     await store.publish(job)
 
 
+def _format_ai_error(exc: Exception) -> str:
+    if isinstance(exc, genai_errors.APIError):
+        return f"Gemini API ({exc.code}): {exc.message}"
+    return str(exc)
+
+
+def _format_retry_wait(seconds: float) -> str:
+    if seconds < 60:
+        return f"{int(round(seconds))} detik"
+    mins = seconds / 60.0
+    return f"{int(mins)} menit" if mins.is_integer() else f"{mins:.1f} menit"
+
+
+async def _sleep_while_job_active(job_id: str, delay_seconds: float) -> bool:
+    remaining = delay_seconds
+    while remaining > 0:
+        if job_id not in store.jobs:
+            return False
+        step = min(5.0, remaining)
+        await asyncio.sleep(step)
+        remaining -= step
+    return job_id in store.jobs
+
+
 async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
     loop = asyncio.get_running_loop()
     opts = job["options"]
     await store.log(job, "Masuk antrean.")
-    async with pipeline_lock:
-        uploaded, proxy = None, None
-        key = ""
-        stage_timeout = float(security.execution_timeout_seconds())
-        timeout_min = security.execution_timeout_minutes()
-        ai_stage_timeout = float(security.ai_timeout_seconds())
-        ai_timeout_min = security.ai_timeout_minutes()
-        try:
-            # 1. Sumber video - keluar dari antrean dan mulai persiapan
-            await store.update(job, status="preparing", stage="Menyiapkan video…", progress=0)
-            src, meta = await asyncio.wait_for(
-                prepare_source(job, upload_path, url),
-                timeout=stage_timeout,
-            )
 
-            # Sumber sudah siap: klip manual bisa dibuat walau langkah AI gagal.
-            context = job.get("_ai_context") or {}
-            provider = context.get("provider") or analysis.provider()
-            key = context.get("key") or analysis.api_key(provider)
-            model = context.get("model") or analysis.model_name(provider)
-            label = analysis.PROVIDERS[provider]["label"]
+    max_retries = ai_high_demand_max_retries()
+    attempt = 0
+    src: Path | None = None
+    meta: dict | None = None
+    proxy: Path | None = None
+    words: list[dict] | None = None
+    frames: list[tuple[float, bytes]] | None = None
 
-            async def _update_state(msg: str) -> None:
-                await store.progress(job, float(job.get("progress") or 0.0), msg)
+    while True:
+        retry_delay: float | None = None
+        retry_reason = ""
+        provider_label = "AI"
+        async with pipeline_lock:
+            if job["id"] not in store.jobs:
+                job.pop("_ai_context", None)
+                return
 
-            def on_state(msg: str) -> None:
-                asyncio.run_coroutine_threadsafe(_update_state(msg), loop)
-
-            def on_upload_progress(p: float) -> None:
-                asyncio.run_coroutine_threadsafe(store.progress(job, p), loop)
-
-            if analysis.needs_transcript(provider):
-                # Claude & ChatGPT tidak bisa menonton video: pakai transkrip lokal + beberapa frame.
-                await store.update(job, status="preparing", stage="Membuat transkrip video…", progress=0)
-                await store.log(job, f"{label} memakai transkrip lokal (Whisper {transcribe.model_name()}); "
-                                     "untuk video panjang ini butuh waktu.")
-                words = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        transcribe.source_words, src, meta["duration"], store.dir(job["id"]),
-                        lambda p: asyncio.run_coroutine_threadsafe(
-                            store.progress(job, p, "Membuat transkrip video…"), loop) and None),
-                    timeout=ai_stage_timeout,
-                )
-                if not words:
-                    raise RuntimeError("Transkrip kosong: video ini tidak ada suaranya, "
-                                       f"jadi {label} tidak bisa memilih momen. Pakai Gemini atau buat klip manual.")
-                frames = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        analysis.sample_frames, src, meta["duration"], store.dir(job["id"])),
-                    timeout=stage_timeout,
-                )
-                await store.log(job, f"Transkrip {len(words)} kata + {len(frames)} frame siap untuk {label}.")
-                analyze_stage = f"AI ({model}) sedang membaca transkrip & memilih momen…"
-                analyze_start_progress = 0.15
-                await store.update(job, status="analyzing", stage=analyze_stage, progress=analyze_start_progress)
-                analyze_args = (None, opts, meta["duration"], words, frames, on_state)
-            else:
-                # 2. Proxy kecil untuk analisis AI
-                await store.update(job, status="preparing", stage="Menyiapkan video untuk AI…", progress=0)
-                proxy = store.dir(job["id"]) / "proxy.mp4"
-                await asyncio.wait_for(
-                    media.make_proxy(src, proxy, meta["duration"],
-                                     lambda p: store.progress(job, p, "Menyiapkan video untuk AI…")),
-                    timeout=stage_timeout,
-                )
-                await store.log(job, f"Proxy siap ({proxy.stat().st_size / 1e6:.1f} MB).")
-
-                # 3. Upload + analisis Gemini
-                await store.update(job, status="analyzing", stage="Mengunggah ke Gemini…", progress=0.05)
-                uploaded = await asyncio.wait_for(
-                    asyncio.to_thread(gemini.upload_video, key, proxy, on_state, on_upload_progress),
-                    timeout=ai_stage_timeout,
-                )
-                await store.log(job, f"Video diterima Gemini. Menganalisis dengan {model}…")
-                analyze_stage = f"AI ({model}) sedang menonton & memilih momen…"
-                analyze_start_progress = 0.40
-                await store.update(job, stage=analyze_stage, progress=analyze_start_progress)
-                analyze_args = (uploaded, opts, meta["duration"], None, None, on_state)
-
-            async def _analyze_progress_heartbeat() -> None:
-                started_at = time.monotonic()
-                est_sec = max(20.0, min(180.0, float(meta.get("duration") or 60.0) * 0.25))
-                while True:
-                    await asyncio.sleep(ANALYZE_PROGRESS_INTERVAL)
-                    elapsed = time.monotonic() - started_at
-                    pct = analyze_start_progress + (0.95 - analyze_start_progress) * (1.0 - math.exp(-elapsed / est_sec))
-                    await store.progress(job, round(min(0.95, pct), 3), analyze_stage)
-
-            heartbeat_task = asyncio.create_task(_analyze_progress_heartbeat())
+            uploaded = None
+            key = ""
+            stage_timeout = float(security.execution_timeout_seconds())
+            timeout_min = security.execution_timeout_minutes()
+            ai_stage_timeout = float(security.ai_timeout_seconds())
+            ai_timeout_min = security.ai_timeout_minutes()
             try:
-                result, usage = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        analysis.analyze, *analyze_args, provider_name=provider,
-                        api_key_value=key, model=model),
-                    timeout=ai_stage_timeout,
-                )
-                await store.progress(job, 1.0, analyze_stage)
-            except analysis.AnalysisError as e:
-                await record_usage(job, e.usage)
-                raise
-            finally:
-                heartbeat_task.cancel()
-                try:
-                    await heartbeat_task
-                except asyncio.CancelledError:
-                    pass
-            await record_usage(job, usage)
-            suggestions = _sanitize(result.clips, meta["duration"], opts)
-            if not suggestions:
-                raise RuntimeError("AI tidak menemukan momen yang cocok. Coba ubah instruksi atau durasi klip.")
-            job["summary"] = result.summary
-            ai_clips = [
-                new_clip(job, s.start, s.end, s.title, hook=s.hook, reason=s.reason, score=s.score,
-                         hashtags=s.hashtags, ai_captions=[c.model_dump() for c in s.captions],
-                         status="queued", stage="Menunggu antrean...")
-                for s in suggestions
-            ]
-            await store.log(job, f"AI memilih {len(suggestions)} klip.")
+                # 1. Sumber video (lewati jika sudah disiapkan sebelum antrean ulang)
+                if src is None or meta is None:
+                    await store.update(job, status="preparing", stage="Menyiapkan video…", progress=0)
+                    src, meta = await asyncio.wait_for(
+                        prepare_source(job, upload_path, url),
+                        timeout=stage_timeout,
+                    )
 
-            # 4. Render semua klip (klip muncul satu per satu begitu selesai)
-            await store.update(job, status="rendering", stage="Merender klip…", progress=0)
-            # Klip manual yang dibuat selama analisis sudah dirender sendiri.
-            await asyncio.gather(*(render(job, c) for c in ai_clips))
-            ready = sum(c["status"] == "ready" for c in job["clips"])
-            await store.update(job, status="done", stage=f"Selesai — {ready} klip siap", progress=1)
-            if proxy:
-                proxy.unlink(missing_ok=True)
-            shutil.rmtree(store.dir(job["id"]) / "frames", ignore_errors=True)
-        except TimeoutError:
-            max_limit = max(timeout_min, ai_timeout_min)
-            msg = f"Tahapan proses melebihi batas waktu ({max_limit} menit)."
-            await store.log(job, f"❌ {msg}")
-            await store.update(job, status="error", error=msg, stage="Gagal")
-        except Exception as e:  # noqa: BLE001
-            msg = f"Gemini API ({e.code}): {e.message}" if isinstance(e, genai_errors.APIError) else str(e)
-            await store.log(job, f"❌ {msg}")
-            await store.update(job, status="error", error=msg, stage="Gagal")
-        finally:
-            if uploaded is not None:
-                await asyncio.to_thread(gemini.delete_file, key, uploaded)
+                # Sumber sudah siap: klip manual bisa dibuat walau langkah AI gagal.
+                context = job.get("_ai_context") or {}
+                provider = context.get("provider") or analysis.provider()
+                key = context.get("key") or analysis.api_key(provider)
+                model = context.get("model") or analysis.model_name(provider)
+                label = analysis.PROVIDERS[provider]["label"]
+                provider_label = label
+
+                async def _update_state(msg: str) -> None:
+                    await store.progress(job, float(job.get("progress") or 0.0), msg)
+
+                def on_state(msg: str) -> None:
+                    asyncio.run_coroutine_threadsafe(_update_state(msg), loop)
+
+                def on_upload_progress(p: float) -> None:
+                    asyncio.run_coroutine_threadsafe(store.progress(job, p), loop)
+
+                if analysis.needs_transcript(provider):
+                    # Claude & ChatGPT tidak bisa menonton video: pakai transkrip lokal + beberapa frame.
+                    if words is None:
+                        await store.update(job, status="preparing", stage="Membuat transkrip video…", progress=0)
+                        await store.log(job, f"{label} memakai transkrip lokal (Whisper {transcribe.model_name()}); "
+                                             "untuk video panjang ini butuh waktu.")
+                        words = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                transcribe.source_words, src, meta["duration"], store.dir(job["id"]),
+                                lambda p: asyncio.run_coroutine_threadsafe(
+                                    store.progress(job, p, "Membuat transkrip video…"), loop) and None),
+                            timeout=ai_stage_timeout,
+                        )
+                        if not words:
+                            raise RuntimeError("Transkrip kosong: video ini tidak ada suaranya, "
+                                               f"jadi {label} tidak bisa memilih momen. Pakai Gemini atau buat klip manual.")
+                    if frames is None:
+                        frames = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                analysis.sample_frames, src, meta["duration"], store.dir(job["id"])),
+                            timeout=stage_timeout,
+                        )
+                        await store.log(job, f"Transkrip {len(words)} kata + {len(frames)} frame siap untuk {label}.")
+                    analyze_stage = f"AI ({model}) sedang membaca transkrip & memilih momen…"
+                    analyze_start_progress = 0.15
+                    await store.update(job, status="analyzing", stage=analyze_stage, progress=analyze_start_progress)
+                    analyze_args = (None, opts, meta["duration"], words, frames, on_state)
+                else:
+                    # 2. Proxy kecil untuk analisis AI (lewati pembuatan proxy jika sudah ada di disk)
+                    if proxy is None or not proxy.exists():
+                        await store.update(job, status="preparing", stage="Menyiapkan video untuk AI…", progress=0)
+                        proxy = store.dir(job["id"]) / "proxy.mp4"
+                        await asyncio.wait_for(
+                            media.make_proxy(src, proxy, meta["duration"],
+                                             lambda p: store.progress(job, p, "Menyiapkan video untuk AI…")),
+                            timeout=stage_timeout,
+                        )
+                        await store.log(job, f"Proxy siap ({proxy.stat().st_size / 1e6:.1f} MB).")
+
+                    # 3. Upload + analisis Gemini
+                    await store.update(job, status="analyzing", stage="Mengunggah ke Gemini…", progress=0.05)
+                    uploaded = await asyncio.wait_for(
+                        asyncio.to_thread(gemini.upload_video, key, proxy, on_state, on_upload_progress),
+                        timeout=ai_stage_timeout,
+                    )
+                    await store.log(job, f"Video diterima Gemini. Menganalisis dengan {model}…")
+                    analyze_stage = f"AI ({model}) sedang menonton & memilih momen…"
+                    analyze_start_progress = 0.40
+                    await store.update(job, stage=analyze_stage, progress=analyze_start_progress)
+                    analyze_args = (uploaded, opts, meta["duration"], None, None, on_state)
+
+                async def _analyze_progress_heartbeat() -> None:
+                    started_at = time.monotonic()
+                    est_sec = max(20.0, min(180.0, float(meta.get("duration") or 60.0) * 0.25))
+                    while True:
+                        await asyncio.sleep(ANALYZE_PROGRESS_INTERVAL)
+                        elapsed = time.monotonic() - started_at
+                        pct = analyze_start_progress + (0.95 - analyze_start_progress) * (1.0 - math.exp(-elapsed / est_sec))
+                        await store.progress(job, round(min(0.95, pct), 3), analyze_stage)
+
+                heartbeat_task = asyncio.create_task(_analyze_progress_heartbeat())
+                try:
+                    result, usage = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            analysis.analyze, *analyze_args, provider_name=provider,
+                            api_key_value=key, model=model),
+                        timeout=ai_stage_timeout,
+                    )
+                    await store.progress(job, 1.0, analyze_stage)
+                except analysis.AnalysisError as e:
+                    await record_usage(job, e.usage)
+                    raise
+                finally:
+                    heartbeat_task.cancel()
+                    try:
+                        await heartbeat_task
+                    except asyncio.CancelledError:
+                        pass
+                await record_usage(job, usage)
+                suggestions = _sanitize(result.clips, meta["duration"], opts)
+                if not suggestions:
+                    raise RuntimeError("AI tidak menemukan momen yang cocok. Coba ubah instruksi atau durasi klip.")
+                job["summary"] = result.summary
+                ai_clips = [
+                    new_clip(job, s.start, s.end, s.title, hook=s.hook, reason=s.reason, score=s.score,
+                             hashtags=s.hashtags, ai_captions=[c.model_dump() for c in s.captions],
+                             status="queued", stage="Menunggu antrean...")
+                    for s in suggestions
+                ]
+                await store.log(job, f"AI memilih {len(suggestions)} klip.")
+
+                # 4. Render semua klip (klip muncul satu per satu begitu selesai)
+                await store.update(job, status="rendering", stage="Merender klip…", progress=0)
+                # Klip manual yang dibuat selama analisis sudah dirender sendiri.
+                await asyncio.gather(*(render(job, c) for c in ai_clips))
+                ready = sum(c["status"] == "ready" for c in job["clips"])
+                await store.update(job, status="done", stage=f"Selesai — {ready} klip siap", progress=1)
+                return
+            except TimeoutError:
+                max_limit = max(timeout_min, ai_timeout_min)
+                msg = f"Tahapan proses melebihi batas waktu ({max_limit} menit)."
+                await store.log(job, f"❌ {msg}")
+                await store.update(job, status="error", error=msg, stage="Gagal")
+                return
+            except Exception as e:  # noqa: BLE001
+                if attempt < max_retries and analysis.is_high_demand_error(e):
+                    retry_delay = ai_retry_delay_seconds(attempt)
+                    retry_reason = _format_ai_error(e)
+                else:
+                    msg = _format_ai_error(e)
+                    await store.log(job, f"❌ {msg}")
+                    await store.update(job, status="error", error=msg, stage="Gagal")
+                    return
+            finally:
+                if uploaded is not None:
+                    await asyncio.to_thread(gemini.delete_file, key, uploaded)
+                if retry_delay is None:
+                    if proxy:
+                        proxy.unlink(missing_ok=True)
+                    shutil.rmtree(store.dir(job["id"]) / "frames", ignore_errors=True)
+                    job.pop("_ai_context", None)
+
+        # Dilepas dari pipeline_lock supaya antrean job user lain jalan lebih dulu.
+        attempt += 1
+        wait_label = _format_retry_wait(retry_delay)
+        await store.log(
+            job,
+            f"⏳ {provider_label} sedang mengalami high demand ({retry_reason}). "
+            f"Job diantrekan ulang ke paling akhir dan dilanjutkan dalam {wait_label} (percobaan {attempt}/{max_retries}).",
+        )
+        await store.update(
+            job,
+            status="queued",
+            stage=f"AI sibuk: lanjut otomatis dalam {wait_label} (antrean ulang {attempt}/{max_retries})…",
+            progress=0,
+            requeued_count=attempt,
+        )
+        still_exists = await _sleep_while_job_active(job["id"], retry_delay)
+        if not still_exists:
             job.pop("_ai_context", None)
+            return
+        if pipeline_lock.locked():
+            await store.update(
+                job,
+                status="queued",
+                stage=f"Menunggu giliran antrean (percobaan ulang {attempt}/{max_retries})…",
+                progress=0,
+            )
+        await store.log(job, f"🔄 Melanjutkan job (percobaan {attempt}/{max_retries}) dari antrean ulang.")

@@ -8,7 +8,7 @@ from __future__ import annotations
 import anthropic
 
 from . import pricing, security
-from .analysis import Analysis, AnalysisError, build_prompt, transcript_text
+from .analysis import AIHighDemandError, Analysis, AnalysisError, build_prompt, is_high_demand_status, transcript_text
 
 
 def client(api_key: str) -> anthropic.Anthropic:
@@ -43,9 +43,12 @@ def analyze(api_key: str, model: str, opts: dict, duration: float, words: list[d
             output_config={"effort": "medium"},
         )
     except anthropic.APIStatusError as e:
-        raise RuntimeError(f"Claude API ({e.status_code}): {e.message}") from e
+        msg = f"Claude API ({e.status_code}): {e.message}"
+        if is_high_demand_status(e.status_code, str(e.message)):
+            raise AIHighDemandError(msg) from e
+        raise RuntimeError(msg) from e
     except anthropic.APIConnectionError as e:
-        raise RuntimeError(f"Tidak bisa terhubung ke Claude: {e}") from e
+        raise AIHighDemandError(f"Tidak bisa terhubung ke Claude: {e}") from e
 
     usage = pricing.usage_from_anthropic(resp, model, duration)
     if resp.stop_reason == "refusal":

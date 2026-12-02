@@ -55,6 +55,53 @@ class AnalysisError(RuntimeError):
         self.usage = usage
 
 
+class AIHighDemandError(RuntimeError):
+    """Error sementara ketika layanan AI mengalami high demand, rate limit, atau overloaded."""
+
+
+HIGH_DEMAND_STATUS_CODES = {429, 500, 502, 503, 504, 529}
+HIGH_DEMAND_KEYWORDS = (
+    "high demand",
+    "overloaded",
+    "resource_exhausted",
+    "resource exhausted",
+    "rate limit",
+    "rate_limit",
+    "too many requests",
+    "temporarily unavailable",
+    "service unavailable",
+    "try again later",
+    "capacity",
+    "server is busy",
+)
+NON_RETRYABLE_QUOTA_KEYWORDS = (
+    "insufficient_quota",
+    "exceeded your current quota",
+    "billing",
+    "api_key_invalid",
+    "invalid_api_key",
+    "permission_denied",
+)
+
+
+def is_high_demand_status(status_code: int | None, message: str = "") -> bool:
+    msg = (message or "").lower()
+    if any(k in msg for k in NON_RETRYABLE_QUOTA_KEYWORDS):
+        return False
+    if status_code in HIGH_DEMAND_STATUS_CODES:
+        return True
+    return any(k in msg for k in HIGH_DEMAND_KEYWORDS)
+
+
+def is_high_demand_error(exc: Exception) -> bool:
+    if isinstance(exc, AIHighDemandError):
+        return True
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    status = str(getattr(exc, "status", "") or "")
+    msg = f"{status} {getattr(exc, 'message', '') or exc}"
+    return is_high_demand_status(code if isinstance(code, int) else None, msg)
+
+
 # Penyedia yang didukung. "video" = bisa menonton video langsung.
 PROVIDERS: dict[str, dict] = {
     "gemini": {"label": "Google Gemini", "env": "GEMINI_API_KEY", "model_env": "GEMINI_MODEL",

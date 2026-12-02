@@ -8,7 +8,7 @@ from __future__ import annotations
 import openai
 
 from . import pricing, security
-from .analysis import Analysis, AnalysisError, build_prompt, transcript_text
+from .analysis import AIHighDemandError, Analysis, AnalysisError, build_prompt, is_high_demand_status, transcript_text
 
 
 def client(api_key: str) -> openai.OpenAI:
@@ -42,9 +42,13 @@ def analyze(api_key: str, model: str, opts: dict, duration: float, words: list[d
             max_output_tokens=16000,
         )
     except openai.APIStatusError as e:
-        raise RuntimeError(f"OpenAI API ({e.status_code}): {getattr(e, 'message', e)}") from e
+        detail = getattr(e, "message", e)
+        msg = f"OpenAI API ({e.status_code}): {detail}"
+        if is_high_demand_status(e.status_code, str(detail)):
+            raise AIHighDemandError(msg) from e
+        raise RuntimeError(msg) from e
     except openai.APIConnectionError as e:
-        raise RuntimeError(f"Tidak bisa terhubung ke OpenAI: {e}") from e
+        raise AIHighDemandError(f"Tidak bisa terhubung ke OpenAI: {e}") from e
 
     usage = pricing.usage_from_openai(resp, model, duration)
     if not isinstance(resp.output_parsed, Analysis):

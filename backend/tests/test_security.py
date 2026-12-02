@@ -264,17 +264,35 @@ def test_download_uses_default_cookies_raw_env_and_browser(tmp_path, monkeypatch
     assert pipeline._resolve_ytdlp_cookies_source() == ("file", str(default_cookies))
     assert pipeline.ytdlp_cookies_info()["configured"] is True
 
-    # 2. Raw YTDLP_COOKIES env fallback when default file is absent
+    # 2. Base64 YTDLP_COOKIES_B64 fallback when default file is absent
     default_cookies.unlink()
+    import base64
+    raw_txt = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tb64val\n"
+    monkeypatch.setenv("YTDLP_COOKIES_B64", base64.b64encode(raw_txt.encode("utf-8")).decode("ascii"))
+    kind, val = pipeline._resolve_ytdlp_cookies_source()
+    assert kind == "raw"
+    assert "b64val" in val
+    assert pipeline.ytdlp_cookies_info()["source"] == "env_b64"
+    monkeypatch.delenv("YTDLP_COOKIES_B64", raising=False)
+
+    # 3. Raw YTDLP_COOKIES env fallback when default file is absent
     monkeypatch.setenv("YTDLP_COOKIES", "# Netscape HTTP Cookie File\\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\txyz")
     kind, val = pipeline._resolve_ytdlp_cookies_source()
     assert kind == "raw"
     assert "\n.youtube.com" in val
 
-    # 3. Browser fallback
+    # 4. Browser fallback
     monkeypatch.delenv("YTDLP_COOKIES", raising=False)
     monkeypatch.setenv("YTDLP_COOKIES_FROM_BROWSER", "chrome:Default")
     assert pipeline._resolve_ytdlp_cookies_source() == ("browser", "chrome:Default")
+
+    # 5. Mounted cookies/cookies.txt fallback
+    monkeypatch.delenv("YTDLP_COOKIES_FROM_BROWSER", raising=False)
+    mounted_cookies = tmp_path / "cookies" / "cookies.txt"
+    mounted_cookies.parent.mkdir(parents=True, exist_ok=True)
+    mounted_cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    monkeypatch.setattr(pipeline, "_default_cookies_paths", lambda: [default_cookies, mounted_cookies])
+    assert pipeline._resolve_ytdlp_cookies_source() == ("file", str(mounted_cookies))
 
 
 def test_download_raises_clear_error_on_missing_cookies_file(tmp_path, monkeypatch):

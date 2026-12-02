@@ -505,7 +505,8 @@ SETTABLE = ["AI_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY"
             "OPENAI_API_KEY", "OPENAI_MODEL", "WHISPER_MODEL", "WHISPER_LANGUAGE", "BUFFER_API_KEY",
             "MEDIA_HOST", *mediahost.FIELDS["cloudinary"], *mediahost.FIELDS["r2"],
             "MAX_FILESIZE_MB", "MAX_DURATION_MINUTES", "ALLOWED_DOMAINS",
-            "YTDLP_COOKIES_FILE", "YTDLP_COOKIES_FROM_BROWSER", "YTDLP_COOKIES"]
+            "AI_RETRY_DELAYS_SECONDS", "AI_HIGH_DEMAND_MAX_RETRIES",
+            "YTDLP_COOKIES_FILE", "YTDLP_COOKIES_FROM_BROWSER", "YTDLP_COOKIES_B64", "YTDLP_COOKIES"]
 
 
 def _set_env(name: str, value: str) -> None:
@@ -527,7 +528,7 @@ async def cmd_config(args) -> None:
             fail("Nilai kosong.", args)
         _set_env(name, value)
     hint = lambda v: (f"…{v[-4:]}" if v else "")  # noqa: E731
-    secrets = {"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BUFFER_API_KEY", "YTDLP_COOKIES", *mediahost.SECRET_FIELDS}
+    secrets = {"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BUFFER_API_KEY", "YTDLP_COOKIES_B64", "YTDLP_COOKIES", *mediahost.SECRET_FIELDS}
     data = {n: (hint(os.environ.get(n, "")) if n in secrets else os.environ.get(n, "")) for n in SETTABLE}
     emit(args, {"env_file": str(ENV_FILE), "values": data},
          "\n".join(f"{n:<26} {v or '(kosong)'}" for n, v in data.items()))
