@@ -295,6 +295,28 @@ def test_download_uses_default_cookies_raw_env_and_browser(tmp_path, monkeypatch
     assert pipeline._resolve_ytdlp_cookies_source() == ("file", str(mounted_cookies))
 
 
+def test_decode_b64_cookies_handles_wrapped_quoted_urlsafe_and_bom():
+    import base64
+
+    raw_txt = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tb64val\n"
+    b64 = base64.b64encode(b"\xef\xbb\xbf" + raw_txt.encode("utf-8")).decode("ascii")
+
+    # Line-wrapped & spaces (e.g. `base64 cookies.txt` without -w0) + surrounding quotes
+    wrapped = '"' + "\n".join(b64[i:i + 12] for i in range(0, len(b64), 12)) + ' "'
+    decoded = pipeline._decode_b64_cookies(wrapped)
+    assert decoded.startswith("# Netscape HTTP Cookie File")
+    assert "\ufeff" not in decoded
+    assert "b64val" in decoded
+
+    # URL-safe base64 without '=' padding
+    urlsafe = base64.urlsafe_b64encode(raw_txt.encode("utf-8")).decode("ascii").rstrip("=")
+    assert pipeline._decode_b64_cookies(urlsafe) == raw_txt
+
+    # Invalid non-base64 still raises a clear RuntimeError
+    with pytest.raises(RuntimeError, match="YTDLP_COOKIES_B64 tidak valid"):
+        pipeline._decode_b64_cookies("# Netscape HTTP Cookie File")
+
+
 def test_download_raises_clear_error_on_missing_cookies_file(tmp_path, monkeypatch):
     job_dir = tmp_path / "job-missing-cookies"
     job_dir.mkdir(parents=True, exist_ok=True)

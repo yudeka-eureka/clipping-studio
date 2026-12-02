@@ -5,6 +5,7 @@ import asyncio
 import base64
 import math
 import os
+import re
 import shutil
 import time
 import uuid
@@ -83,10 +84,24 @@ def _resolve_cookies_file_path(raw_path: str) -> Path:
 
 
 def _decode_b64_cookies(raw_b64: str) -> str:
+    cleaned = (raw_b64 or "").strip().strip('"').strip("'")
+    cleaned = cleaned.replace("\\n", "").replace("\\r", "")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    if not cleaned:
+        raise RuntimeError("Nilai YTDLP_COOKIES_B64 tidak valid (kosong).")
+    # Support URL-safe base64 and missing '=' padding from copy-paste or CLI encoders.
+    cleaned = cleaned.replace("-", "+").replace("_", "/")
+    cleaned += "=" * (-len(cleaned) % 4)
     try:
-        decoded = base64.b64decode(raw_b64.strip(), validate=True).decode("utf-8")
+        raw_bytes = base64.b64decode(cleaned, validate=True)
     except Exception as exc:
-        raise RuntimeError("Nilai YTDLP_COOKIES_B64 tidak valid (harus base64 UTF-8).") from exc
+        raise RuntimeError(
+            "Nilai YTDLP_COOKIES_B64 tidak valid (harus string base64 dari isi cookies.txt)."
+        ) from exc
+    try:
+        decoded = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        decoded = raw_bytes.decode("latin-1")
     return decoded + ("\n" if decoded and not decoded.endswith("\n") else "")
 
 
