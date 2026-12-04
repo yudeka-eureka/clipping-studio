@@ -2,8 +2,7 @@
 .venv/
 .env
 data/
-cookies/
-cookies.txt
+cookie*
 __pycache__/
 .DS_Store
 *.tmp

@@ -378,3 +378,42 @@ def test_download_translates_youtube_bot_check_error(tmp_path, monkeypatch):
 
         with pytest.raises(RuntimeError, match="kedaluwarsa"):
             pipeline._download({"id": "job-bot", "name": "x"}, "https://www.youtube.com/watch?v=qnk33edxpZs", MagicMock())
+
+
+def test_download_configures_js_runtimes_and_explains_missing_solver(tmp_path, monkeypatch):
+    job_dir = tmp_path / "job-js"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path / "data_empty" / "jobs")
+    monkeypatch.setattr(store, "dir", lambda jid: job_dir)
+    monkeypatch.delenv("YTDLP_COOKIES_FILE", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES_B64", raising=False)
+    monkeypatch.delenv("YTDLP_COOKIES_FROM_BROWSER", raising=False)
+
+    monkeypatch.setattr(pipeline.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("deno", "node") else None)
+    captured = {}
+
+    def fake_ydl(opts):
+        captured.update(opts)
+        (job_dir / "source.mp4").write_bytes(b"video")
+        inst = MagicMock()
+        inst.__enter__.return_value = inst
+        inst.extract_info.return_value = {"title": "OK"}
+        return inst
+
+    with patch("yt_dlp.YoutubeDL", side_effect=fake_ydl):
+        pipeline._download({"id": "job-js", "name": "x"}, "https://www.youtube.com/watch?v=qEqkqawMFF0", MagicMock())
+
+    assert captured["js_runtimes"] == {"deno": {"path": "/usr/bin/deno"}, "node": {"path": "/usr/bin/node"}}
+    assert captured["format"].endswith("/bv*+ba/b")
+
+    # When JS solver is missing and yt-dlp raises format error, surface actionable hint
+    monkeypatch.setattr(pipeline, "ytdlp_js_runtime_info", lambda: {"runtimes": [], "has_ejs": False, "ok": False})
+    with patch("yt_dlp.YoutubeDL") as mock_ydl:
+        inst = MagicMock()
+        inst.__enter__.return_value = inst
+        inst.extract_info.side_effect = RuntimeError("ERROR: [youtube] qEqkqawMFF0: Requested format is not available.")
+        mock_ydl.return_value = inst
+
+        with pytest.raises(RuntimeError, match="solver JS yt-dlp belum lengkap"):
+            pipeline._download({"id": "job-js", "name": "x"}, "https://www.youtube.com/watch?v=qEqkqawMFF0", MagicMock())

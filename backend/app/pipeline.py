@@ -209,6 +209,24 @@ def _is_youtube_bot_error(exc: Exception) -> bool:
     return "confirm you're not a bot" in normalized or "sign in to confirm" in normalized
 
 
+def _detect_js_runtimes() -> dict[str, dict[str, str]]:
+    """Detect available JS runtimes on PATH for yt-dlp YouTube challenge solving."""
+    runtimes: dict[str, dict[str, str]] = {}
+    for name in ("deno", "node", "bun", "quickjs"):
+        path = shutil.which(name)
+        if path:
+            runtimes[name] = {"path": path}
+    return runtimes
+
+
+def ytdlp_js_runtime_info() -> dict[str, object]:
+    import importlib.util
+
+    runtimes = list(_detect_js_runtimes().keys())
+    has_ejs = importlib.util.find_spec("yt_dlp_ejs") is not None
+    return {"runtimes": runtimes, "has_ejs": has_ejs, "ok": bool(runtimes) and has_ejs}
+
+
 def _youtube_bot_error_message(*, has_cookies: bool) -> str:
     if has_cookies:
         return (
@@ -270,7 +288,7 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
         return None
 
     opts = {
-        "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b",
+        "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
         "merge_output_format": "mp4",
         "outtmpl": str(out_dir / "source.%(ext)s"),
         "ffmpeg_location": media.FFMPEG,
@@ -282,6 +300,9 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
         "progress_hooks": [hook],
         "socket_timeout": 30,
     }
+    js_runtimes = _detect_js_runtimes()
+    if js_runtimes:
+        opts["js_runtimes"] = js_runtimes
     temp_cookie_file: Path | None = None
     has_cookies = False
     try:
@@ -332,6 +353,14 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
                 pass
         if _is_youtube_bot_error(exc):
             raise RuntimeError(_youtube_bot_error_message(has_cookies=has_cookies)) from exc
+        if "requested format is not available" in str(exc).lower():
+            js_info = ytdlp_js_runtime_info()
+            if not js_info["ok"]:
+                raise RuntimeError(
+                    "Format video YouTube tidak tersedia karena solver JS yt-dlp belum lengkap "
+                    f"(runtime JS: {js_info['runtimes'] or 'kosong'}, yt-dlp-ejs: {js_info['has_ejs']}). "
+                    "Pasang deno/node dan yt-dlp[default]."
+                ) from exc
         raise
     finally:
         if temp_cookie_file is not None:

@@ -197,11 +197,13 @@ async def cmd_doctor(args) -> None:
     disk_status = system.disk_status(disk["free_gb"])
     db_health = database_preparation.check_database_health()
     ytdlp_cookies = pipeline.ytdlp_cookies_info()
+    ytdlp_js = pipeline.ytdlp_js_runtime_info()
     info = {
         "ffmpeg": media.FFMPEG, "subtitles_supported": media.SUBTITLES_SUPPORTED,
         "face_tracking": facetrack.available(),
         "database": db_health,
         "ytdlp_cookies": ytdlp_cookies,
+        "ytdlp_js": ytdlp_js,
         "provider": analysis.provider(), "model": analysis.model_name(),
         "providers": {n: {"label": spec["label"], "video": spec["video"],
                           "key": bool(os.environ.get(spec["env"], "").strip()),
@@ -236,6 +238,9 @@ async def cmd_doctor(args) -> None:
         f"{mark(info['disk_status'] == 'ok')} disk               {info['disk']['free_gb']:.2f} GB bebas / {info['disk']['total_gb']:.2f} GB ({info['disk_status']})",
         f"{mark(ytdlp_cookies['configured'])} cookies YouTube    "
         + (ytdlp_cookies["detail"] if ytdlp_cookies["configured"] else f"belum diatur ({ytdlp_cookies['detail']})"),
+        f"{mark(ytdlp_js['ok'])} yt-dlp JS solver   "
+        + (f"runtime: {', '.join(ytdlp_js['runtimes'])}" if ytdlp_js["ok"]
+           else f"kurang (runtime: {ytdlp_js['runtimes'] or 'kosong'}, ejs: {ytdlp_js['has_ejs']})"),
         f"  data               {info['data_dir']} ({info['jobs']} proyek)",
         f"  batas unduh        maks {info['max_filesize_mb']} MB, durasi {info['max_duration_minutes']} menit",
     ])
