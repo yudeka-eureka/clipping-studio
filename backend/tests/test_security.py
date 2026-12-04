@@ -317,6 +317,31 @@ def test_decode_b64_cookies_handles_wrapped_quoted_urlsafe_and_bom():
         pipeline._decode_b64_cookies("# Netscape HTTP Cookie File")
 
 
+def test_normalize_netscape_cookies_prepends_header_and_rejects_json_or_garbage(tmp_path):
+    import base64
+    from yt_dlp.cookies import YoutubeDLCookieJar
+
+    # Missing header & leading blank lines + #HttpOnly_ row
+    headerless = "\n\n#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n"
+    normalized = pipeline._normalize_netscape_cookies(headerless)
+    assert normalized.startswith("# Netscape HTTP Cookie File\n")
+
+    cookie_path = tmp_path / "cookies.txt"
+    cookie_path.write_text(normalized, encoding="utf-8")
+    jar = YoutubeDLCookieJar(str(cookie_path))
+    jar.load(ignore_discard=True, ignore_expires=True)
+    assert len(jar) == 1
+
+    # JSON cookies rejected clearly
+    with pytest.raises(RuntimeError, match="JSON"):
+        pipeline._normalize_netscape_cookies('[{"name": "SID", "value": "abc"}]')
+
+    # Base64-encoded filename instead of file contents rejected clearly
+    b64_filename = base64.b64encode(b"cookies.txt").decode("ascii")
+    with pytest.raises(RuntimeError, match="7 kolom"):
+        pipeline._decode_b64_cookies(b64_filename)
+
+
 def test_download_raises_clear_error_on_missing_cookies_file(tmp_path, monkeypatch):
     job_dir = tmp_path / "job-missing-cookies"
     job_dir.mkdir(parents=True, exist_ok=True)

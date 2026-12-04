@@ -83,6 +83,49 @@ def _resolve_cookies_file_path(raw_path: str) -> Path:
     return path
 
 
+_NETSCAPE_HEADER_RE = re.compile(r"^#\s*(?:Netscape\s+)?HTTP\s+Cookie\s+File\b", re.IGNORECASE)
+
+
+def _decode_cookie_bytes(raw_bytes: bytes) -> str:
+    try:
+        return raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw_bytes.decode("latin-1")
+
+
+def _normalize_netscape_cookies(raw_text: str) -> str:
+    text = (raw_text or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        raise RuntimeError("File cookies yt-dlp kosong.")
+
+    def _is_comment(line: str) -> bool:
+        s = line.strip()
+        return s.startswith("#") and not s.startswith("#HttpOnly_")
+
+    first_data = next((ln.strip() for ln in lines if ln.strip() and not _is_comment(ln)), "")
+    if first_data.startswith(("{", "[")):
+        raise RuntimeError(
+            "Format cookies adalah JSON, bukan Netscape cookies.txt. Ekspor ulang sebagai format Netscape (.txt)."
+        )
+
+    has_netscape_rows = any(
+        ln.strip() and not _is_comment(ln) and ln.count("\t") == 6
+        for ln in lines
+    )
+    if not _NETSCAPE_HEADER_RE.match(lines[0]):
+        if not has_netscape_rows:
+            raise RuntimeError(
+                "Isi cookies tidak valid (bukan format Netscape cookies.txt dengan 7 kolom dipisah TAB). "
+                "Pastikan Anda mengekspor atau meng-encode isi file cookies.txt, bukan nama file atau format JSON."
+            )
+        lines.insert(0, "# Netscape HTTP Cookie File")
+
+    return "\n".join(lines) + "\n"
+
+
 def _decode_b64_cookies(raw_b64: str) -> str:
     cleaned = (raw_b64 or "").strip().strip('"').strip("'")
     cleaned = cleaned.replace("\\n", "").replace("\\r", "")
@@ -98,11 +141,7 @@ def _decode_b64_cookies(raw_b64: str) -> str:
         raise RuntimeError(
             "Nilai YTDLP_COOKIES_B64 tidak valid (harus string base64 dari isi cookies.txt)."
         ) from exc
-    try:
-        decoded = raw_bytes.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        decoded = raw_bytes.decode("latin-1")
-    return decoded + ("\n" if decoded and not decoded.endswith("\n") else "")
+    return _normalize_netscape_cookies(_decode_cookie_bytes(raw_bytes))
 
 
 def _resolve_ytdlp_cookies_source() -> tuple[str, str] | None:
@@ -251,12 +290,11 @@ def _download(job: dict, url: str, loop: asyncio.AbstractEventLoop) -> Path:
             kind, value = cookie_source
             if kind in ("file", "raw"):
                 out_dir.mkdir(parents=True, exist_ok=True)
-                # Copy per job so read-only Docker mounts and concurrent downloads stay safe.
+                # Normalize & copy per job so read-only Docker mounts and concurrent downloads stay safe.
+                raw_text = _decode_cookie_bytes(Path(value).read_bytes()) if kind == "file" else value
+                normalized_text = _normalize_netscape_cookies(raw_text)
                 temp_cookie_file = out_dir / ".ytdlp_cookies.txt"
-                if kind == "file":
-                    shutil.copyfile(value, temp_cookie_file)
-                else:
-                    temp_cookie_file.write_text(value, encoding="utf-8")
+                temp_cookie_file.write_text(normalized_text, encoding="utf-8")
                 os.chmod(temp_cookie_file, 0o600)
                 opts["cookiefile"] = str(temp_cookie_file)
                 has_cookies = True
