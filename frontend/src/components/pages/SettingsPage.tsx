@@ -63,7 +63,7 @@ const PROVIDER_KEYS: Record<KeyProvider, { label: string; placeholder: string }>
   anthropic: { label: "Anthropic API Key", placeholder: "sk-ant-..." },
 };
 
-type TestStatus = "idle" | "pinging" | "ok";
+type TestStatus = "idle" | "pinging" | "ok" | "error";
 type KeyId = KeyProvider | "buffer";
 
 function SettingSwitch({
@@ -220,7 +220,9 @@ function TestButton({
       className={`px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-medium transition-colors disabled:opacity-50 cursor-pointer ${
         status === "ok"
           ? "bg-primary-fixed text-on-primary-fixed"
-          : "bg-secondary-container text-on-secondary-container hover:bg-secondary-fixed"
+          : status === "error"
+            ? "bg-error-container text-on-error-container hover:bg-error-container/80"
+            : "bg-secondary-container text-on-secondary-container hover:bg-secondary-fixed"
       }`}
       type="button"
       disabled={disabled || status === "pinging"}
@@ -234,9 +236,13 @@ function TestButton({
           ? locale === "id"
             ? "Terhubung ✓"
             : "Connected ✓"
-          : locale === "id"
-            ? "Uji Koneksi"
-            : "Test Connection"}
+          : status === "error"
+            ? locale === "id"
+              ? "Uji Ulang"
+              : "Retry Test"
+            : locale === "id"
+              ? "Uji Koneksi"
+              : "Test Connection"}
     </button>
   );
 }
@@ -333,6 +339,12 @@ export function SettingsPage() {
     anthropic: "idle",
     buffer: "idle",
   });
+  const [keyErrors, setKeyErrors] = useState<Partial<Record<KeyId, string | undefined>>>({});
+
+  const setKeyVerification = (id: KeyId, status: TestStatus, error?: string) => {
+    setKeyStatus((prev) => ({ ...prev, [id]: status }));
+    setKeyErrors((prev) => ({ ...prev, [id]: error }));
+  };
 
   const toggleKey = (key: string) => {
     setShownKeys((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -382,20 +394,18 @@ export function SettingsPage() {
           }
           return next;
         });
-        setKeyStatus((prev) => {
-          const next = { ...prev };
-          for (const p of ["gemini", "openai", "anthropic"] as KeyProvider[]) {
-            if (provs[p]?.has_key) {
-              next[p] = "ok";
-            }
-          }
-          return next;
-        });
+        // Keep saved keys as unchecked until live model verification succeeds.
+        setKeyStatus((prev) => ({
+          ...prev,
+          gemini: "idle",
+          openai: "idle",
+          anthropic: "idle",
+        }));
 
-        // Auto-fetch full live available models for active provider when configured
         const activeKp = keyProviderFor(activeProv);
         if (activeKp && provs[activeKp]?.has_key) {
           setRefreshing(true);
+          setKeyVerification(activeKp, "pinging");
           apiConfig
             .getModels(activeKp)
             .then((res) => {
@@ -404,8 +414,13 @@ export function SettingsPage() {
                 setLiveModels((m) => ({ ...m, [activeProv]: res.models }));
                 setRefreshed((r) => ({ ...r, [activeProv]: true }));
               }
+              setKeyVerification(activeKp, "ok");
             })
-            .catch(() => {})
+            .catch((err: unknown) => {
+              if (!mounted) return;
+              const msg = err instanceof Error ? err.message : t.settings.toastModelsError;
+              setKeyVerification(activeKp, "error", msg);
+            })
             .finally(() => {
               if (mounted) setRefreshing(false);
             });
@@ -504,9 +519,13 @@ export function SettingsPage() {
   ) => {
     const kp = keyProviderFor(p);
     setRefreshing(true);
+    if (kp) {
+      setKeyVerification(kp, "pinging");
+    }
     try {
       if (kp) {
         const res = await apiConfig.getModels(kp, explicitKey ?? rawKeyFor(kp));
+        setKeyVerification(kp, "ok");
         if (res.models && res.models.length > 0) {
           setLiveModels((m) => ({ ...m, [p]: res.models }));
           setRefreshed((r) => ({ ...r, [p]: true }));
@@ -529,8 +548,12 @@ export function SettingsPage() {
         toast(t.settings.toastModelsUpToDate.replace("{provider}", HOOK_PROVIDERS[p].label));
       }
     } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t.settings.toastModelsError;
+      if (kp) {
+        setKeyVerification(kp, "error", msg);
+      }
       if (!silent) {
-        toast.error(err instanceof Error ? err.message : t.settings.toastModelsError);
+        toast.error(msg);
       }
     } finally {
       setRefreshing(false);
@@ -552,19 +575,19 @@ export function SettingsPage() {
 
   const runTest = async (id: KeyId) => {
     if (id === "buffer") {
-      setKeyStatus((s) => ({ ...s, [id]: "pinging" }));
-      setTimeout(() => setKeyStatus((s) => ({ ...s, [id]: "ok" })), 500);
+      setKeyVerification(id, "pinging");
+      setTimeout(() => setKeyVerification(id, "ok"), 500);
       return;
     }
 
-    setKeyStatus((s) => ({ ...s, [id]: "pinging" }));
+    setKeyVerification(id, "pinging");
     try {
       const res = await apiConfig.getModels(id, rawKeyFor(id));
       if (res.models && res.models.length > 0) {
         setLiveModels((m) => ({ ...m, [id as HookProviderId]: res.models }));
         setRefreshed((r) => ({ ...r, [id as HookProviderId]: true }));
       }
-      setKeyStatus((s) => ({ ...s, [id]: "ok" }));
+      setKeyVerification(id, "ok");
       toast.success(
         t.settings.toastConnectOk.replace(
           "{provider}",
@@ -572,12 +595,12 @@ export function SettingsPage() {
         ),
       );
     } catch (err: unknown) {
-      setKeyStatus((s) => ({ ...s, [id]: "idle" }));
-      toast.error(
+      const msg =
         err instanceof Error
           ? err.message
-          : t.settings.toastConnectError.replace("{provider}", id),
-      );
+          : t.settings.toastConnectError.replace("{provider}", id);
+      setKeyVerification(id, "error", msg);
+      toast.error(msg);
     }
   };
 
@@ -1301,10 +1324,26 @@ export function SettingsPage() {
                           <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>{" "}
                           {locale === "id" ? "Terhubung" : "Connected"}
                         </span>
+                      ) : keyStatus[keyProvider] === "pinging" ? (
+                        <span className="inline-flex items-center gap-1 font-label-sm text-label-sm text-primary font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>{" "}
+                          {locale === "id" ? "Memeriksa..." : "Checking..."}
+                        </span>
+                      ) : keyStatus[keyProvider] === "error" ? (
+                        <span className="inline-flex items-center gap-1 font-label-sm text-label-sm text-red-500 font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>{" "}
+                          {locale === "id" ? "Kunci Tidak Valid" : "Invalid Key"}
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 font-label-sm text-label-sm text-outline font-medium">
                           <span className="w-1.5 h-1.5 rounded-full bg-outline"></span>{" "}
-                          {locale === "id" ? "Belum Diuji" : "Unchecked"}
+                          {providerKey
+                            ? locale === "id"
+                              ? "Tersimpan • Belum Diuji"
+                              : "Saved • Unchecked"
+                            : locale === "id"
+                              ? "Belum Diatur"
+                              : "Not Set"}
                         </span>
                       )}
                     </div>
@@ -1356,6 +1395,17 @@ export function SettingsPage() {
                         locale={locale}
                       />
                     </div>
+                    {keyStatus[keyProvider] === "error" && keyErrors[keyProvider] && (
+                      <div
+                        role="alert"
+                        className="mt-1 p-2.5 rounded-lg bg-error-container text-on-error-container text-xs flex items-start gap-2"
+                      >
+                        <span className="material-symbols-outlined text-[16px] shrink-0 text-red-500 mt-0.5">
+                          error
+                        </span>
+                        <span className="break-words">{keyErrors[keyProvider]}</span>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1419,7 +1469,7 @@ export function SettingsPage() {
             try {
               await apiConfig.deleteAiCredentials(keyProvider);
               setApiKeys((k) => ({ ...k, [keyProvider]: "" }));
-              setKeyStatus((st) => ({ ...st, [keyProvider]: "idle" }));
+              setKeyVerification(keyProvider, "idle");
               toast.info(t.settings.toastKeyRemoved.replace("{provider}", providerInfo.label));
             } catch (err: unknown) {
               toast.error(err instanceof Error ? err.message : t.settings.toastKeyRemoveError);

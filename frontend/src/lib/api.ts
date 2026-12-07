@@ -133,6 +133,7 @@ export interface StudioConfig {
   max_duration_minutes: number;
   job_retention_hours: number;
   limits: {
+    cooldown_seconds?: number;
     jobs_per_window: number;
     window_seconds: number;
     max_concurrent_jobs: number;
@@ -207,17 +208,26 @@ export function getMediaUrl(jobId: string, path: string): string {
 }
 
 export function getWsUrl(): string {
-  const base = getApiBaseUrl();
+  const explicitWs =
+    typeof import.meta !== "undefined" ? import.meta.env?.["VITE_WS_URL"]?.trim() : "";
   let url = "";
-  if (base) {
-    const wsProto = base.startsWith("https") ? "wss:" : "ws:";
-    const host = base.replace(/^https?:\/\//, "");
-    url = `${wsProto}//${host}/ws`;
-  } else if (typeof window !== "undefined") {
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    url = `${proto}//${window.location.host}/ws`;
+  if (explicitWs) {
+    url = explicitWs.replace(/\/$/, "");
+    if (!url.endsWith("/ws")) {
+      url = `${url}/ws`;
+    }
   } else {
-    url = "ws://127.0.0.1:8765/ws";
+    const base = getApiBaseUrl();
+    if (base) {
+      const wsProto = base.startsWith("https") ? "wss:" : "ws:";
+      const host = base.replace(/^https?:\/\//, "");
+      url = `${wsProto}//${host}/ws`;
+    } else if (typeof window !== "undefined") {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      url = `${proto}//${window.location.host}/ws`;
+    } else {
+      url = "ws://127.0.0.1:8765/ws";
+    }
   }
   const token = getStoredToken();
   const sid = getAnonymousSessionId();
@@ -234,12 +244,14 @@ export function getWsUrl(): string {
 export class ApiError extends Error {
   status: number;
   detail: unknown;
+  retryAfter?: number | undefined;
 
-  constructor(status: number, message: string, detail?: unknown) {
+  constructor(status: number, message: string, detail?: unknown, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -284,10 +296,15 @@ export async function fetchApi<T = unknown>(
     } catch {
       errorDetail = await response.text();
     }
+    const retryHeader = response.headers.get("retry-after");
+    const retryAfter = retryHeader && /^\d+$/.test(retryHeader.trim())
+      ? Number(retryHeader.trim())
+      : undefined;
     throw new ApiError(
       response.status,
       errorDetail || `Request failed with status ${response.status}`,
       errorDetail,
+      retryAfter,
     );
   }
 

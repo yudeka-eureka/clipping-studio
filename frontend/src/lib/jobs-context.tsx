@@ -54,11 +54,14 @@ interface JobsContextType {
 
 const JobsContext = createContext<JobsContextType | undefined>(undefined);
 
+const MAX_INITIAL_WS_FAILURES = 3;
+
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
+  const [wsFallbackPolling, setWsFallbackPolling] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,38 +77,56 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Initialize and load jobs
-  useEffect(() => {
-    refreshJobs();
-  }, [refreshJobs]);
-
-  // Polling fallback when any job is active / in-progress
   const hasActiveJobs = jobs.some(
     (j) => j.status !== "done" && j.status !== "error",
   );
 
   useEffect(() => {
-    if (!hasActiveJobs) return;
+    if (!hasActiveJobs || (wsConnected && !wsFallbackPolling)) return;
 
     const interval = setInterval(() => {
       refreshJobs();
     }, 3500);
 
     return () => clearInterval(interval);
-  }, [hasActiveJobs, refreshJobs]);
+  }, [hasActiveJobs, wsConnected, wsFallbackPolling, refreshJobs]);
+
+  useEffect(() => {
+    if (!wsFallbackPolling || typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        void refreshJobs();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [wsFallbackPolling, refreshJobs]);
 
   let currentUserId: string | number | undefined;
   try {
     const auth = useAuth();
     currentUserId = auth?.user?.id;
   } catch {
-    // If mounted outside AuthProvider (e.g. standalone tests)
+    // Allow standalone tests mounted outside AuthProvider.
   }
 
-  // WebSocket connection for real-time updates (reconnects when auth user changes)
   useEffect(() => {
     let unmounted = false;
     let pingInterval: ReturnType<typeof setInterval> | null = null;
+    let wsEverOpened = false;
+    let consecutiveFailures = 0;
+
+    function scheduleReconnect() {
+      if (unmounted) return;
+      consecutiveFailures += 1;
+      // Stop retrying /ws when proxy rejects all initial handshakes (e.g., Netlify 404).
+      if (!wsEverOpened && consecutiveFailures >= MAX_INITIAL_WS_FAILURES) {
+        setWsFallbackPolling(true);
+        return;
+      }
+      const delayMs = Math.min(30000, 3000 * 2 ** Math.min(consecutiveFailures - 1, 3));
+      reconnectTimeoutRef.current = setTimeout(connectWs, delayMs);
+    }
 
     function connectWs() {
       if (unmounted) return;
@@ -117,8 +138,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
         ws.onopen = () => {
           if (unmounted) return;
+          wsEverOpened = true;
+          consecutiveFailures = 0;
           setWsConnected(true);
-          // Heartbeat ping every 20s to prevent reverse proxy (Nginx/Cloudflare) timeouts
+          setWsFallbackPolling(false);
+          // Heartbeat every 20s prevents reverse proxy idle timeouts.
           pingInterval = setInterval(() => {
             if (ws.readyState === WebSocket.OPEN) {
               ws.send("ping");
@@ -198,8 +222,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
           if (pingInterval) clearInterval(pingInterval);
           if (unmounted) return;
           setWsConnected(false);
-          // Try reconnect after 3 seconds
-          reconnectTimeoutRef.current = setTimeout(connectWs, 3000);
+          scheduleReconnect();
         };
 
         ws.onerror = () => {
@@ -207,9 +230,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
           ws.close();
         };
       } catch {
-        if (!unmounted) {
-          reconnectTimeoutRef.current = setTimeout(connectWs, 3000);
-        }
+        scheduleReconnect();
       }
     }
 

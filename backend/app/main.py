@@ -33,8 +33,9 @@ ENV_FILE = ROOT / ".env"
 load_dotenv(ENV_FILE)
 PUBLIC_MODE = os.environ.get("PUBLIC_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true" if PUBLIC_MODE else "true").strip().lower() in ("1", "true", "yes", "on")
-JOB_RATE_LIMIT = max(1, int(os.environ.get("JOB_RATE_LIMIT", "5")))
-JOB_RATE_WINDOW_SECONDS = max(1, int(os.environ.get("JOB_RATE_WINDOW_SECONDS", "3600")))
+JOB_COOLDOWN_SECONDS = max(0, int(os.environ.get("JOB_COOLDOWN_SECONDS", "15")))
+JOB_RATE_LIMIT = 1
+JOB_RATE_WINDOW_SECONDS = max(1, JOB_COOLDOWN_SECONDS)
 job_rate_limiter = ratelimit.JobRateLimiter(JOB_RATE_LIMIT, JOB_RATE_WINDOW_SECONDS)
 SESSION_COOKIE = security.SESSION_COOKIE
 USER_TOKEN_COOKIE = security.USER_TOKEN_COOKIE
@@ -452,8 +453,9 @@ def get_config(request: Request = None):
         "job_retention_hours": security.job_retention_hours(),
         "allowed_domains": sorted(security.allowed_domains()),
         "limits": {
+            "cooldown_seconds": JOB_COOLDOWN_SECONDS,
             "jobs_per_window": JOB_RATE_LIMIT,
-            "window_seconds": JOB_RATE_WINDOW_SECONDS,
+            "window_seconds": JOB_COOLDOWN_SECONDS,
             "max_concurrent_jobs": pipeline.MAX_CONCURRENT_JOBS,
             "max_concurrent_renders": pipeline.MAX_CONCURRENT_RENDERS,
             "execution_timeout_minutes": security.execution_timeout_minutes(),
@@ -535,15 +537,26 @@ async def create_job(
     x_ai_key: str | None = Header(None),
     x_ai_model: str | None = Header(None),
 ):
-    if RATE_LIMIT_ENABLED or PUBLIC_MODE:
-        rate_keys = get_rate_keys(request)
-        allowed, retry_after = job_rate_limiter.allow(*rate_keys)
-        if not allowed:
-            raise HTTPException(
-                429,
-                f"Batas pembuatan proyek tercapai ({JOB_RATE_LIMIT} per jam). Coba lagi nanti.",
-                headers={"Retry-After": str(retry_after)},
-            )
+    cooldown_active = (RATE_LIMIT_ENABLED or PUBLIC_MODE) and JOB_COOLDOWN_SECONDS > 0
+    rate_keys = get_rate_keys(request) if cooldown_active else []
+
+    def _check_cooldown(*, consume: bool) -> None:
+        if not cooldown_active:
+            return
+        if consume:
+            allowed, wait = job_rate_limiter.allow(*rate_keys)
+            if allowed:
+                return
+        else:
+            wait = job_rate_limiter.retry_after(*rate_keys)
+            if wait <= 0:
+                return
+        raise HTTPException(
+            429,
+            f"Tunggu {wait} detik sebelum membuat proyek video baru.",
+            headers={"Retry-After": str(wait)},
+        )
+
     raw = json.loads(options or "{}")
     has_custom_media = bool(raw.get("has_custom_media", False))
     if not has_custom_media:
@@ -581,6 +594,7 @@ async def create_job(
                 f"Format file '{ext or 'unknown'}' tidak didukung. "
                 f"Gunakan kontainer video yang diizinkan: {', '.join(sorted(security.ALLOWED_VIDEO_EXTENSIONS))}."
             )
+        _check_cooldown(consume=False)
 
         tmp_dir = store.DATA_DIR / ".tmp_uploads"
         tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -618,6 +632,7 @@ async def create_job(
 
             safe_filename = Path(file.filename).name
             ai_context = _request_ai_context(x_ai_provider, x_ai_key, x_ai_model, request=request)
+            _check_cooldown(consume=True)
             job = store.create(safe_filename, "upload", opts)
             user = CURRENT_USER.get() or resolve_user_from_request(request)
             if user:
@@ -639,6 +654,7 @@ async def create_job(
         except security.SecurityValidationError as e:
             raise HTTPException(400, str(e))
         ai_context = _request_ai_context(x_ai_provider, x_ai_key, x_ai_model, request=request)
+        _check_cooldown(consume=True)
         job = store.create(url, "url", opts)
         user = CURRENT_USER.get() or resolve_user_from_request(request)
         if user:

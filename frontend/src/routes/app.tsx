@@ -1,22 +1,29 @@
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuth } from "@/lib/auth-context";
-import { AuthModal } from "@/components/studio/AuthModal";
+import { JobsProvider } from "@/lib/jobs-context";
 
 export const Route = createFileRoute("/app")({
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { user, loading, openAuthModal, isAuthModalOpen } = useAuth();
+  const { user, loading, openAuthModal } = useAuth();
   const navigate = useNavigate();
+  const promptedAuthRef = useRef(false);
 
   useEffect(() => {
-    if (!loading && !user && !isAuthModalOpen) {
+    if (user) {
+      promptedAuthRef.current = false;
+      return;
+    }
+    // Open the global modal once per unauthenticated visit so closing it reveals the fallback actions.
+    if (!loading && !promptedAuthRef.current) {
+      promptedAuthRef.current = true;
       openAuthModal("signin");
     }
-  }, [loading, user, isAuthModalOpen, openAuthModal]);
+  }, [loading, user, openAuthModal]);
 
   if (loading) {
     return (
@@ -55,14 +62,15 @@ function AppLayout() {
             </button>
           </div>
         </div>
-        <AuthModal isOpen={true} onClose={() => navigate({ to: "/" })} onSuccess={() => {}} />
       </div>
     );
   }
 
   return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
+    <JobsProvider>
+      <AppShell>
+        <Outlet />
+      </AppShell>
+    </JobsProvider>
   );
 }

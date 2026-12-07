@@ -251,6 +251,9 @@ export interface Translations {
     toastSelectFile: string;
     toastUnsupportedExt: string;
     toastEnterUrl: string;
+    toastInvalidUrl: string;
+    toastCooldownWait: string;
+    cooldownButtonLabel: string;
     toastUploadSuccess: string;
     toastUploadDesc: string;
     toastUploadFailed: string;
@@ -349,6 +352,11 @@ export interface Translations {
     toastPublishDesc: string;
     toastPublishFailed: string;
     untitledProject: string;
+    jobFailedTitle: string;
+    jobLogsTitle: string;
+    openSettingsBtn: string;
+    tryNewProjectBtn: string;
+    noClipSelectedHint: string;
   };
   settings: {
     badge: string;
@@ -760,6 +768,9 @@ const translations: Record<Locale, Translations> = {
       toastSelectFile: "Pilih berkas video terlebih dahulu.",
       toastUnsupportedExt: "Format berkas {ext} tidak didukung. Gunakan MP4, MOV, MKV, atau WebM.",
       toastEnterUrl: "Masukkan link video yang valid.",
+      toastInvalidUrl: "URL tidak valid. Gunakan tautan lengkap yang diawali http:// atau https://.",
+      toastCooldownWait: "Tunggu {seconds} detik sebelum membuat proyek video baru.",
+      cooldownButtonLabel: "Tunggu {seconds} dtk",
       toastUploadSuccess: "Video berhasil diunggah!",
       toastUploadDesc: "Proyek #{id} sedang dianalisis oleh AI.",
       toastUploadFailed: "Gagal memulai pemrosesan video.",
@@ -907,6 +918,11 @@ const translations: Record<Locale, Translations> = {
       toastPublishDesc: "Klip dikirim ke media sosial melalui Buffer.",
       toastPublishFailed: "Gagal mengirim ke Buffer.",
       untitledProject: "Proyek #{id}",
+      jobFailedTitle: "Pemrosesan Video Gagal",
+      jobLogsTitle: "Log Proses Terakhir",
+      openSettingsBtn: "Periksa Pengaturan & Kunci API",
+      tryNewProjectBtn: "Coba Proyek Baru",
+      noClipSelectedHint: "Pilih atau tunggu klip dibuat untuk menyesuaikan pengaturan.",
     },
     settings: {
       badge: "Preferensi Sistem",
@@ -1331,6 +1347,9 @@ const translations: Record<Locale, Translations> = {
       toastSelectFile: "Select a video file first.",
       toastUnsupportedExt: "File format {ext} is not supported. Use MP4, MOV, MKV, or WebM.",
       toastEnterUrl: "Enter a valid video URL.",
+      toastInvalidUrl: "Invalid URL. Enter a full link starting with http:// or https://.",
+      toastCooldownWait: "Wait {seconds}s before creating a new video project.",
+      cooldownButtonLabel: "Wait {seconds}s",
       toastUploadSuccess: "Video uploaded!",
       toastUploadDesc: "Project #{id} is now being analyzed by AI.",
       toastUploadFailed: "Failed to start video processing.",
@@ -1478,6 +1497,11 @@ const translations: Record<Locale, Translations> = {
       toastPublishDesc: "Clip sent to social channels via Buffer.",
       toastPublishFailed: "Failed to publish to Buffer.",
       untitledProject: "Project #{id}",
+      jobFailedTitle: "Video Processing Failed",
+      jobLogsTitle: "Recent Process Logs",
+      openSettingsBtn: "Check Settings & API Key",
+      tryNewProjectBtn: "Start New Project",
+      noClipSelectedHint: "Select or wait for a clip to customize these options.",
     },
     settings: {
       badge: "System Preferences",

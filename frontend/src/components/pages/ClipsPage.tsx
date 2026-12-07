@@ -327,11 +327,20 @@ export function ClipsPage() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface text-on-surface text-label-sm font-label-sm shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-primary"></span>
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      selectedClip?.status === "error" || (!selectedClip && activeJob.status === "error")
+                        ? "bg-red-500"
+                        : "bg-primary"
+                    }`}
+                  ></span>
                   <span>
                     {selectedClip?.status === "ready"
                       ? t.clips.renderedReady
-                      : selectedClip?.status || t.clips.analyzing}
+                      : selectedClip?.status === "error"
+                        ? t.clips.failed
+                        : selectedClip?.status ||
+                          (activeJob.status === "error" ? t.clips.failed : t.clips.analyzing)}
                   </span>
                 </div>
               </div>
@@ -347,6 +356,16 @@ export function ClipsPage() {
                     onPlay={() => setPlaying(true)}
                     onPause={() => setPlaying(false)}
                   />
+                ) : activeJob.status === "error" ? (
+                  <div className="flex flex-col items-center justify-center text-inverse-on-surface/90 p-6 text-center max-w-md">
+                    <span className="material-symbols-outlined text-[48px] mb-2 text-red-400">
+                      error
+                    </span>
+                    <p className="font-semibold text-sm">{t.clips.jobFailedTitle}</p>
+                    <p className="text-xs text-inverse-on-surface/75 mt-1">
+                      {activeJob.error || t.clips.errorFallback}
+                    </p>
+                  </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center text-inverse-on-surface/80 p-6 text-center">
                     <span className="material-symbols-outlined text-[48px] mb-2 text-primary-fixed">
@@ -386,42 +405,68 @@ export function ClipsPage() {
                   )}
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  <div>
-                    <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                      {locale === "id" ? "Judul Klip" : "Clip Title"}
-                    </span>
-                    <p className="text-sm font-semibold text-on-surface">
-                      {selectedClip?.title || (locale === "id" ? "Klip Tanpa Judul" : "Untitled Clip")}
-                    </p>
-                  </div>
-
-                  {selectedClip?.reason && (
-                    <div>
-                      <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                        {locale === "id" ? "Alasan Viralitas" : "Virality Reason"}
-                      </span>
-                      <p className="text-xs text-on-surface-variant leading-relaxed bg-surface-container p-2.5 rounded-lg">
-                        {selectedClip.reason}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedClip?.hashtags && selectedClip.hashtags.length > 0 && (
-                    <div>
-                      <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                        Hashtags
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {selectedClip.hashtags.map((h, i) => (
-                          <span
-                            key={i}
-                            className="px-2 py-0.5 rounded-md bg-surface-container-high text-primary font-mono text-xs"
-                          >
-                            {h.startsWith("#") ? h : `#${h}`}
-                          </span>
-                        ))}
+                  {!selectedClip && activeJob.status === "error" ? (
+                    <div className="space-y-3">
+                      <div className="p-3 rounded-lg bg-error-container text-on-error-container text-xs leading-relaxed">
+                        <span className="font-semibold block mb-1">{t.clips.failed}</span>
+                        {activeJob.error || t.clips.errorFallback}
                       </div>
+                      {activeJob.logs && activeJob.logs.length > 0 && (
+                        <div>
+                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+                            {t.clips.jobLogsTitle}
+                          </span>
+                          <div className="p-2.5 rounded-lg bg-surface-container text-[11px] font-mono text-on-surface-variant max-h-48 overflow-y-auto space-y-1">
+                            {activeJob.logs.slice(-8).map((log, idx) => (
+                              <div key={idx} className="break-words">
+                                &gt; {log.line}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+                          {locale === "id" ? "Judul Klip" : "Clip Title"}
+                        </span>
+                        <p className="text-sm font-semibold text-on-surface">
+                          {selectedClip?.title ||
+                            (locale === "id" ? "Klip Tanpa Judul" : "Untitled Clip")}
+                        </p>
+                      </div>
+
+                      {selectedClip?.reason && (
+                        <div>
+                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+                            {locale === "id" ? "Alasan Viralitas" : "Virality Reason"}
+                          </span>
+                          <p className="text-xs text-on-surface-variant leading-relaxed bg-surface-container p-2.5 rounded-lg">
+                            {selectedClip.reason}
+                          </p>
+                        </div>
+                      )}
+
+                      {selectedClip?.hashtags && selectedClip.hashtags.length > 0 && (
+                        <div>
+                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+                            Hashtags
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {selectedClip.hashtags.map((h, i) => (
+                              <span
+                                key={i}
+                                className="px-2 py-0.5 rounded-md bg-surface-container-high text-primary font-mono text-xs"
+                              >
+                                {h.startsWith("#") ? h : `#${h}`}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -468,14 +513,57 @@ export function ClipsPage() {
             {/* Clips Grid */}
             <div className="lg:col-span-8">
               {clips.length === 0 ? (
-                <div className="p-12 text-center bg-surface-container-low rounded-2xl">
-                  <span className="material-symbols-outlined text-[36px] text-outline mb-2">
-                    hourglass_empty
-                  </span>
-                  <p className="font-medium text-sm text-on-surface">
-                    {t.clips.clipsPendingEmpty}
-                  </p>
-                </div>
+                activeJob.status === "error" ? (
+                  <div className="p-8 bg-surface-container-low rounded-2xl border border-outline-variant/40 flex flex-col items-center text-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-error-container text-red-500 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[28px]">error</span>
+                    </div>
+                    <div className="max-w-lg space-y-1.5">
+                      <h2 className="font-title-md text-title-md font-semibold text-on-surface">
+                        {t.clips.jobFailedTitle}
+                      </h2>
+                      <p className="text-sm text-on-surface-variant">
+                        {activeJob.error || t.clips.errorFallback}
+                      </p>
+                    </div>
+                    {activeJob.logs && activeJob.logs.length > 0 && (
+                      <div className="w-full max-w-2xl text-left p-3 rounded-xl bg-surface-container text-xs font-mono text-on-surface-variant max-h-40 overflow-y-auto space-y-1">
+                        {activeJob.logs.slice(-10).map((log, idx) => (
+                          <div key={idx} className="break-words">
+                            &gt; {log.line}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => navigate({ to: "/app/settings" })}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-label-md font-label-md font-medium hover:bg-primary/90 transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">settings</span>
+                        <span>{t.clips.openSettingsBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate({ to: "/app" })}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md font-medium transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                        <span>{t.clips.tryNewProjectBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-12 text-center bg-surface-container-low rounded-2xl">
+                    <span className="material-symbols-outlined text-[36px] text-outline mb-2">
+                      hourglass_empty
+                    </span>
+                    <p className="font-medium text-sm text-on-surface">
+                      {t.clips.clipsPendingEmpty}
+                    </p>
+                  </div>
+                )
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
                   {clips.filter(isVisible).map((clip, index) => {
@@ -621,6 +709,13 @@ export function ClipsPage() {
                     ID: {selectedClip?.id || "---"}
                   </span>
                 </div>
+                {!selectedClip && (
+                  <p className="text-xs text-on-surface-variant">{t.clips.noClipSelectedHint}</p>
+                )}
+                <fieldset
+                  disabled={!selectedClip}
+                  className="flex flex-col gap-space-md border-0 p-0 m-0 min-w-0 disabled:opacity-50"
+                >
                 <div className="flex flex-col gap-1.5">
                   <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
                     {t.clips.aspectRatioLabel}
@@ -849,13 +944,14 @@ export function ClipsPage() {
                     </span>
                   </button>
                   <button
-                    className="w-full py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm font-medium transition-colors cursor-pointer"
+                    className="w-full py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm font-medium transition-colors cursor-pointer disabled:cursor-default"
                     type="button"
                     onClick={resetEdits}
                   >
                     {locale === "id" ? "Kembalikan ke Default AI" : "Reset Edits to AI Default"}
                   </button>
                 </div>
+                </fieldset>
               </div>
             </div>
           </div>

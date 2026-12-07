@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Dropdown } from "@/components/studio/Dropdown";
 import { Toggle } from "@/components/studio/Toggle";
 import { Slider } from "@/components/ui/slider";
-import { apiConfig } from "@/lib/api";
+import { ApiError, apiConfig } from "@/lib/api";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
 import { keyProviderFor, loadSelectedAiConfig, saveSelectedAiConfig, type HookProviderId } from "@/lib/settings";
@@ -36,6 +36,35 @@ type ProcessState = "idle" | "running" | "done";
 const MIN_CLIPS = 1;
 const MAX_CLIPS = 30;
 const MAX_INSTRUCTIONS = 500;
+const DEFAULT_JOB_COOLDOWN_SECONDS = 15;
+const JOB_COOLDOWN_STORAGE_KEY = "clipping_job_cooldown_until";
+
+function getStoredCooldownRemaining(): number {
+  if (typeof window === "undefined" || !window.localStorage) return 0;
+  try {
+    const raw = window.localStorage.getItem(JOB_COOLDOWN_STORAGE_KEY);
+    if (!raw) return 0;
+    const until = Number(raw);
+    if (!Number.isFinite(until)) return 0;
+    const rem = Math.ceil((until - Date.now()) / 1000);
+    if (rem <= 0) {
+      window.localStorage.removeItem(JOB_COOLDOWN_STORAGE_KEY);
+      return 0;
+    }
+    return rem;
+  } catch {
+    return 0;
+  }
+}
+
+function storeCooldownSeconds(seconds: number): void {
+  if (typeof window === "undefined" || !window.localStorage || seconds <= 0) return;
+  try {
+    window.localStorage.setItem(JOB_COOLDOWN_STORAGE_KEY, String(Date.now() + seconds * 1000));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 const DURATION_STEPS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120];
 const VIRALITY_STEPS = [50, 60, 70, 80, 85, 90, 95];
@@ -129,6 +158,9 @@ export function UploadPage() {
   const [layoutMode, setLayoutMode] = useState<"face" | "crop">("face");
   const [strategy, setStrategy] = useState<(typeof STRATEGIES)[number]["id"]>("viral");
   const [processState, setProcessState] = useState<ProcessState>("idle");
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [cooldownDuration, setCooldownDuration] = useState(DEFAULT_JOB_COOLDOWN_SECONDS);
+  const [cooldownLeft, setCooldownLeft] = useState<number>(() => getStoredCooldownRemaining());
   const [targetClips, setTargetClips] = useState(5);
   const [instructions, setInstructions] = useState("");
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>("hormozi");
@@ -167,6 +199,9 @@ export function UploadPage() {
         const model = cfg.model || cfg.providers?.[prov]?.model || "gemini-3.8-flash";
         setActiveAi({ provider: prov, model });
         saveSelectedAiConfig(prov, model);
+        if (typeof cfg.limits?.cooldown_seconds === "number") {
+          setCooldownDuration(Math.max(0, cfg.limits.cooldown_seconds));
+        }
       })
       .catch(() => {});
     return () => {
@@ -174,23 +209,52 @@ export function UploadPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const timer = setInterval(() => {
+      const next = getStoredCooldownRemaining();
+      setCooldownLeft(next);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [cooldownLeft]);
+
   const startProcessing = async () => {
     if (processState !== "idle") return;
+    if (cooldownLeft > 0) {
+      toast.warning(t.upload.toastCooldownWait.replace("{seconds}", String(cooldownLeft)));
+      return;
+    }
 
+    setSourceError(null);
     if (source === "file") {
       if (!file) {
+        setSourceError(t.upload.toastSelectFile);
         toast.error(t.upload.toastSelectFile);
         fileInput.current?.click();
         return;
       }
       const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
       if (![".mp4", ".mov", ".mkv", ".webm"].includes(ext)) {
-        toast.error(t.upload.toastUnsupportedExt.replace("{ext}", ext));
+        const msg = t.upload.toastUnsupportedExt.replace("{ext}", ext || "?");
+        setSourceError(msg);
+        toast.error(msg);
         return;
       }
     } else {
-      if (!urlInput.trim()) {
+      const trimmedUrl = urlInput.trim();
+      if (!trimmedUrl) {
+        setSourceError(t.upload.toastEnterUrl);
         toast.error(t.upload.toastEnterUrl);
+        return;
+      }
+      try {
+        const parsed = new URL(trimmedUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("invalid protocol");
+        }
+      } catch {
+        setSourceError(t.upload.toastInvalidUrl);
+        toast.error(t.upload.toastInvalidUrl);
         return;
       }
     }
@@ -238,6 +302,10 @@ export function UploadPage() {
 
       const job = await createJob(formData, aiHeaders);
       setActiveJobId(job.id);
+      if (cooldownDuration > 0) {
+        storeCooldownSeconds(cooldownDuration);
+        setCooldownLeft(cooldownDuration);
+      }
       setProcessState("done");
       toast.success(t.upload.toastUploadSuccess, {
         description: t.upload.toastUploadDesc.replace("{id}", job.id.slice(-6)),
@@ -247,7 +315,15 @@ export function UploadPage() {
       }, 700);
     } catch (err: unknown) {
       setProcessState("idle");
+      if (err instanceof ApiError && err.status === 429) {
+        const wait = err.retryAfter ?? cooldownDuration;
+        if (wait > 0) {
+          storeCooldownSeconds(wait);
+          setCooldownLeft(wait);
+        }
+      }
       const msg = err instanceof Error ? err.message : t.upload.toastUploadFailed;
+      setSourceError(msg);
       toast.error(msg);
     }
   };
@@ -256,7 +332,10 @@ export function UploadPage() {
     e.preventDefault();
     setDragging(false);
     const dropped = e.dataTransfer.files?.[0];
-    if (dropped) setFile(dropped);
+    if (dropped) {
+      setFile(dropped);
+      setSourceError(null);
+    }
   };
 
   const processLabel =
@@ -264,8 +343,17 @@ export function UploadPage() {
       ? t.upload.uploadingProcessing
       : processState === "done"
         ? t.upload.started
-        : null;
-  const processIcon = processState === "running" ? "progress_activity" : "check_circle";
+        : cooldownLeft > 0
+          ? t.upload.cooldownButtonLabel.replace("{seconds}", String(cooldownLeft))
+          : null;
+  const processIcon =
+    processState === "running"
+      ? "progress_activity"
+      : processState === "done"
+        ? "check_circle"
+        : cooldownLeft > 0
+          ? "schedule"
+          : "check_circle";
 
   return (
     <>
@@ -300,7 +388,10 @@ export function UploadPage() {
                   <div className="flex items-center gap-space-xs bg-surface-container-high p-1 rounded-full">
                     <button
                       className={source === "file" ? TAB_ON : TAB_OFF}
-                      onClick={() => setSource("file")}
+                      onClick={() => {
+                        setSource("file");
+                        setSourceError(null);
+                      }}
                       id="tab-btn-file"
                       type="button"
                     >
@@ -309,7 +400,10 @@ export function UploadPage() {
                     </button>
                     <button
                       className={source === "url" ? TAB_ON : TAB_OFF}
-                      onClick={() => setSource("url")}
+                      onClick={() => {
+                        setSource("url");
+                        setSourceError(null);
+                      }}
                       id="tab-btn-url"
                       type="button"
                     >
@@ -372,7 +466,10 @@ export function UploadPage() {
                       type="file"
                       accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.mov,.mkv,.mp4,.webm"
                       className="sr-only"
-                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] ?? null);
+                        setSourceError(null);
+                      }}
                     />
                     <div className="relative z-10 flex flex-col items-center">
                       <div className="w-16 h-16 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed mb-space-sm group-hover:scale-110 transition-transform shadow-xs">
@@ -437,16 +534,26 @@ export function UploadPage() {
                           placeholder={t.upload.urlPlaceholder}
                           type="url"
                           value={urlInput}
-                          onChange={(e) => setUrlInput(e.target.value)}
+                          onChange={(e) => {
+                            setUrlInput(e.target.value);
+                            if (sourceError) setSourceError(null);
+                          }}
                         />
                       </div>
                       <button
-                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-default"
                         type="button"
+                        disabled={processState !== "idle" || cooldownLeft > 0}
                         onClick={startProcessing}
                       >
-                        <span className="material-symbols-outlined text-[18px]">download</span>
-                        <span>{t.upload.importUrl}</span>
+                        <span className="material-symbols-outlined text-[18px]">
+                          {cooldownLeft > 0 ? "schedule" : "download"}
+                        </span>
+                        <span>
+                          {cooldownLeft > 0
+                            ? t.upload.cooldownButtonLabel.replace("{seconds}", String(cooldownLeft))
+                            : t.upload.importUrl}
+                        </span>
                       </button>
                     </div>{" "}
                     <div className="flex items-center gap-4 mt-2 text-on-surface-variant font-label-sm text-label-sm">
@@ -461,6 +568,17 @@ export function UploadPage() {
                         {t.upload.gdrivePublic}
                       </span>
                     </div>
+                  </div>
+                )}
+                {sourceError && (
+                  <div
+                    role="alert"
+                    className="mt-space-sm p-3 rounded-xl bg-error-container text-on-error-container text-xs flex items-center gap-2"
+                  >
+                    <span className="material-symbols-outlined text-[18px] shrink-0 text-red-500">
+                      error
+                    </span>
+                    <span>{sourceError}</span>
                   </div>
                 )}
               </div>
@@ -1084,7 +1202,7 @@ export function UploadPage() {
                     id="start-ai-btn"
                     type="button"
                     onClick={startProcessing}
-                    disabled={processState !== "idle"}
+                    disabled={processState !== "idle" || cooldownLeft > 0}
                   >
                     {processLabel ? (
                       <>

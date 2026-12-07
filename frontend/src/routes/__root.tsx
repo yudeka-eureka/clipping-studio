@@ -14,7 +14,6 @@ import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider } from "@/lib/auth-context";
-import { JobsProvider } from "@/lib/jobs-context";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthModal } from "@/components/studio/AuthModal";
 
@@ -144,12 +143,10 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <AuthProvider>
-          <JobsProvider>
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
-            <AuthModal />
-            <Toaster position="bottom-right" />
-          </JobsProvider>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+          <AuthModal />
+          <Toaster position="bottom-right" />
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

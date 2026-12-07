@@ -57,10 +57,21 @@ export function AuthModal({
   }, [activeMode]);
 
   useEffect(() => {
-    if (show) {
-      setErrorMsg(null);
-    }
-  }, [show]);
+    if (!show) return;
+    setErrorMsg(null);
+    if (forced) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (onClose) {
+          onClose();
+        } else {
+          closeAuthModal();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [show, forced, onClose, closeAuthModal]);
 
   if (!show) return null;
 
@@ -392,7 +403,7 @@ export function AuthModal({
           </div>
         </div>
 
-        <div className="mt-space-xs flex items-center justify-center gap-space-xs text-on-surface-variant/70 pt-3">
+        <div className="mt-space-xs flex items-center justify-center gap-space-xs text-white/80 pt-3">
           <span
             className="material-symbols-outlined text-[16px]"
             style={{ fontVariationSettings: "'FILL' 1" }}
