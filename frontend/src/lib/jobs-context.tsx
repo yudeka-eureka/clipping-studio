@@ -19,6 +19,7 @@ interface JobsContextType {
   wsConnected: boolean;
   refreshJobs: () => Promise<Job[]>;
   createJob: (formData: FormData, headers?: Record<string, string>) => Promise<Job>;
+  retryJob: (jobId: string, headers?: Record<string, string>) => Promise<Job>;
   deleteJob: (jobId: string) => Promise<void>;
   rerenderJob: (
     jobId: string,
@@ -255,6 +256,12 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     return job;
   };
 
+  const retryJob = async (jobId: string, headers?: Record<string, string>): Promise<Job> => {
+    const job = await apiJobs.retry(jobId, headers);
+    setJobs((prev) => prev.map((j) => (j.id === jobId ? job : j)));
+    return job;
+  };
+
   const deleteJob = async (jobId: string): Promise<void> => {
     await apiJobs.delete(jobId);
     setJobs((prev) => prev.filter((j) => j.id !== jobId));
@@ -337,6 +344,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
         wsConnected,
         refreshJobs,
         createJob,
+        retryJob,
         deleteJob,
         rerenderJob,
         addClip,

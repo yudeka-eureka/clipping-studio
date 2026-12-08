@@ -61,10 +61,57 @@ async def _retention_purge_loop(stop_event: asyncio.Event) -> None:
             pass
 
 
+async def recover_interrupted_jobs(target_store=store, spawn_fn=None) -> list[str]:
+    """Resume jobs left incomplete across a server restart from their last completed stage."""
+    spawn_fn = spawn_fn or spawn
+    recovered: list[str] = []
+    pending_ids = list(getattr(target_store, "interrupted_job_ids", []))
+    if hasattr(target_store, "interrupted_job_ids"):
+        target_store.interrupted_job_ids.clear()
+
+    for job_id in pending_ids:
+        job = target_store.jobs.get(job_id)
+        if not job:
+            continue
+        stage = pipeline.infer_resume_stage(job)
+
+        if stage == "download" and job.get("source_type") == "upload" and not pipeline.find_existing_source(job):
+            job["status"] = "error"
+            job["stage"] = "Gagal"
+            job["error"] = "File sumber hilang saat server dihentikan. Silakan unggah ulang."
+            target_store.save(job)
+            continue
+
+        if stage != "render":
+            ai_ctx = _resolve_stored_ai_context_for_job(job)
+            if ai_ctx:
+                job["_ai_context"] = ai_ctx
+            has_key = bool(ai_ctx and ai_ctx.get("key")) or (not PUBLIC_MODE and bool(analysis.api_key()))
+            if PUBLIC_MODE and not has_key:
+                job["status"] = "error"
+                job["stage"] = "Gagal"
+                job["error"] = (
+                    "Server dihentikan saat proses berjalan. Klik Coba Lagi untuk melanjutkan dari tahap terakhir."
+                )
+                target_store.save(job)
+                continue
+
+        if job.get("status") != "done":
+            job["status"] = "queued"
+            job["error"] = None
+            job["stage"] = "Melanjutkan otomatis setelah restart…"
+            target_store.save(job)
+        spawn_fn(pipeline.resume_or_retry(job))
+        recovered.append(job_id)
+
+    return recovered
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Inisialisasi database MySQL untuk manajemen akun pengguna
     db.init_db()
+    await recover_interrupted_jobs()
     stop_event = asyncio.Event()
     purge_task = asyncio.create_task(_retention_purge_loop(stop_event))
     try:
@@ -298,6 +345,29 @@ class ConfigIn(BaseModel):
     job_retention_hours: int | None = None
     execution_timeout_minutes: int | None = None
     ai_timeout_minutes: int | None = None
+
+
+def _resolve_stored_ai_context_for_job(job: dict) -> dict | None:
+    """Resolve persisted AI credentials from MySQL (for logged-in users) or server env."""
+    user_id = job.get("user_id")
+    if user_id:
+        try:
+            user_ai = db.get_user_ai_credentials(int(user_id))
+            if isinstance(user_ai, dict):
+                prov = (user_ai.get("provider") or analysis.provider()).strip().lower()
+                p_data = (user_ai.get("providers") or {}).get(prov) or {}
+                key = (p_data.get("key") or "").strip()
+                if key and prov in analysis.PROVIDERS:
+                    model = (p_data.get("model") or "").strip() or analysis.model_name(prov)
+                    return {"provider": prov, "key": key, "model": model}
+        except Exception:
+            pass
+    if not PUBLIC_MODE:
+        prov = analysis.provider()
+        key = analysis.api_key(prov)
+        if key:
+            return {"provider": prov, "key": key, "model": analysis.model_name(prov)}
+    return None
 
 
 def _request_ai_context(provider_name: str | None, key: str | None, model: str | None,
@@ -656,6 +726,7 @@ async def create_job(
         ai_context = _request_ai_context(x_ai_provider, x_ai_key, x_ai_model, request=request)
         _check_cooldown(consume=True)
         job = store.create(url, "url", opts)
+        job["source_url"] = url
         user = CURRENT_USER.get() or resolve_user_from_request(request)
         if user:
             job["user_id"] = user["id"]
@@ -681,6 +752,47 @@ class RerenderIn(BaseModel):
     intro_id: str | None = None
     outro_id: str | None = None
     channels: list[str] | None = None
+
+
+@app.post("/api/jobs/{job_id}/retry")
+async def retry_job(
+    job_id: str,
+    request: Request,
+    x_ai_provider: str | None = Header(None),
+    x_ai_key: str | None = Header(None),
+    x_ai_model: str | None = Header(None),
+):
+    job = get_job(job_id)
+    if job.get("status") not in ("done", "error") or any(
+        c.get("status") in ("queued", "rendering") for c in (job.get("clips") or [])
+    ):
+        raise HTTPException(409, "Proyek masih berjalan atau sedang merender.")
+
+    stage = pipeline.infer_resume_stage(job)
+    if stage == "render":
+        job_dir = store.dir(job["id"])
+        needs_render = any(
+            c.get("status") != "ready"
+            or not c.get("file")
+            or not (job_dir / str(c["file"])).is_file()
+            for c in (job.get("clips") or [])
+        )
+        if not needs_render and job.get("status") == "done":
+            raise HTTPException(400, "Semua klip sudah selesai dirender. Gunakan Render Ulang untuk mengubah format.")
+    else:
+        ai_context = _request_ai_context(
+            x_ai_provider, x_ai_key, x_ai_model, request=request, required=True
+        )
+        if ai_context:
+            job["_ai_context"] = ai_context
+
+    job["status"] = "queued"
+    job["error"] = None
+    job["progress"] = 0.0
+    job["stage"] = "Melanjutkan dari tahap terakhir…"
+    await store.publish(job)
+    spawn(pipeline.resume_or_retry(job))
+    return store.public_job(job)
 
 
 @app.post("/api/jobs/{job_id}/rerender")

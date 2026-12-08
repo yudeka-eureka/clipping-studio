@@ -423,6 +423,13 @@ export const apiJobs = {
     });
   },
 
+  async retry(jobId: string, headers?: Record<string, string>): Promise<Job> {
+    return await fetchApi<Job>(`/api/jobs/${jobId}/retry`, {
+      method: "POST",
+      headers: headers || {},
+    });
+  },
+
   async rerender(
     jobId: string,
     options: {

@@ -178,7 +178,7 @@ export function AuthModal({
               <img
                 alt="Clipping Studio Logo"
                 className="w-12 h-12 object-contain"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuB_4ixaIKCMdQQcA2JHfhW95G58sBrYen__FvQrmBWsrb3DXEHGqUaSkn-KiqEATpNdil_gIGY8PNtPNV6ifKesRUWDHagysr3e7jJxymcugqP8jbEGH4XiWgHoRjJ2NXo7zOsCUxH8rkj_QT5am9TNX3lJDITMqwnmL7XcmVwB-p_nbLPSeQjilw09upVkMZdVSQrxWN3TuzHx0jNTABeVByj6SM3vBs1FyUFN6OsJ"
+                src="/logo.svg"
               />
               <div className="absolute -bottom-1 -right-1 bg-primary text-on-primary rounded-full p-1 shadow-xs flex items-center justify-center">
                 <span

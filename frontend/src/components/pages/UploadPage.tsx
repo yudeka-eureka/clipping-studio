@@ -8,7 +8,7 @@ import { Slider } from "@/components/ui/slider";
 import { ApiError, apiConfig } from "@/lib/api";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
-import { keyProviderFor, loadSelectedAiConfig, saveSelectedAiConfig, type HookProviderId } from "@/lib/settings";
+import { buildSelectedAiHeaders, loadSelectedAiConfig, saveSelectedAiConfig } from "@/lib/settings";
 
 type CaptionStyleId = "hormozi" | "clean" | "cyber" | "karaoke";
 
@@ -27,9 +27,9 @@ const STRATEGIES = [
 ] as const;
 
 const TAB_ON =
-  "px-4 py-1.5 rounded-full bg-surface text-primary font-label-md text-label-md font-medium shadow-xs transition-all flex items-center gap-1.5 cursor-pointer";
+  "px-3 sm:px-4 py-1.5 rounded-full bg-surface text-primary font-label-md text-label-md font-medium shadow-xs transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
 const TAB_OFF =
-  "px-4 py-1.5 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-all flex items-center gap-1.5 cursor-pointer";
+  "px-3 sm:px-4 py-1.5 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
 
 type ProcessState = "idle" | "running" | "done";
 
@@ -73,8 +73,7 @@ function getDurationIndex(sec: number) {
   const idx = DURATION_STEPS.indexOf(sec);
   if (idx !== -1) return idx;
   return DURATION_STEPS.reduce(
-    (prev, curr, i) =>
-      Math.abs(curr - sec) < Math.abs(DURATION_STEPS[prev] - sec) ? i : prev,
+    (prev, curr, i) => (Math.abs(curr - sec) < Math.abs(DURATION_STEPS[prev] - sec) ? i : prev),
     0,
   );
 }
@@ -83,8 +82,7 @@ function getViralityIndex(pct: number) {
   const idx = VIRALITY_STEPS.indexOf(pct);
   if (idx !== -1) return idx;
   return VIRALITY_STEPS.reduce(
-    (prev, curr, i) =>
-      Math.abs(curr - pct) < Math.abs(VIRALITY_STEPS[prev] - pct) ? i : prev,
+    (prev, curr, i) => (Math.abs(curr - pct) < Math.abs(VIRALITY_STEPS[prev] - pct) ? i : prev),
     0,
   );
 }
@@ -287,18 +285,7 @@ export function UploadPage() {
       };
       formData.append("options", JSON.stringify(options));
 
-      const aiHeaders: Record<string, string> = {};
-      const selectedCfg = loadSelectedAiConfig() ?? activeAi;
-      const kp =
-        selectedCfg.provider in { gemini: 1, openai: 1, anthropic: 1, clipai: 1 }
-          ? keyProviderFor(selectedCfg.provider as HookProviderId)
-          : (selectedCfg.provider as HookProviderId);
-      if (kp) {
-        aiHeaders["X-AI-Provider"] = kp;
-      }
-      if (selectedCfg.model) {
-        aiHeaders["X-AI-Model"] = selectedCfg.model;
-      }
+      const aiHeaders = buildSelectedAiHeaders(activeAi);
 
       const job = await createJob(formData, aiHeaders);
       setActiveJobId(job.id);
@@ -358,22 +345,27 @@ export function UploadPage() {
   return (
     <>
       <div className="flex flex-col w-full">
-        <div className="relative w-full px-space-lg py-space-md max-w-[1720px] mx-auto">
-          <div className="absolute top-12 left-1/4 w-96 h-96 bg-primary-fixed/30 rounded-full blur-3xl pointer-events-none -z-10"></div>{" "}
-          <div className="absolute top-48 right-10 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl pointer-events-none -z-10"></div>{" "}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md pb-space-lg">
-            <div className="flex flex-col">
-              <div className="flex items-center gap-space-xs mb-1">
+        <div className="relative w-full px-4 sm:px-space-lg pt-space-md pb-44 sm:pb-28 max-w-[1720px] mx-auto">
+          <div
+            className="absolute inset-0 overflow-hidden pointer-events-none -z-10"
+            aria-hidden="true"
+          >
+            <div className="absolute top-12 left-1/4 w-96 h-96 bg-primary-fixed/30 rounded-full blur-3xl"></div>
+            <div className="absolute top-48 right-10 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl"></div>
+          </div>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md pb-space-md sm:pb-space-lg">
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-space-xs mb-1">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold tracking-wide uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>{" "}
                   {t.upload.pipelineConfig}{" "}
                 </span>
                 <span className="text-outline-variant font-label-sm text-label-sm">•</span>
-                <span className="text-on-surface-variant font-label-sm text-label-sm">
+                <span className="text-on-surface-variant font-label-sm text-label-sm truncate max-w-[220px] sm:max-w-none">
                   {file ? file.name : t.upload.newProject}
                 </span>
               </div>
-              <h1 className="font-headline-lg text-headline-lg font-normal text-on-surface tracking-tight">
+              <h1 className="font-headline-sm sm:font-headline-lg text-headline-sm sm:text-headline-lg font-normal text-on-surface tracking-tight">
                 {t.upload.pageTitle}
               </h1>
               <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl mt-0.5">
@@ -384,10 +376,10 @@ export function UploadPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
             <div className="lg:col-span-7 flex flex-col gap-space-lg">
               <div className="bg-surface-container-low rounded-xl p-space-md shadow-xs">
-                <div className="flex items-center justify-between pb-space-sm mb-space-sm border-b-0">
-                  <div className="flex items-center gap-space-xs bg-surface-container-high p-1 rounded-full">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pb-space-sm mb-space-sm border-b-0">
+                  <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 bg-surface-container-high p-1 rounded-full shrink-0">
                     <button
-                      className={source === "file" ? TAB_ON : TAB_OFF}
+                      className={`${source === "file" ? TAB_ON : TAB_OFF} justify-center`}
                       onClick={() => {
                         setSource("file");
                         setSourceError(null);
@@ -399,7 +391,7 @@ export function UploadPage() {
                       <span>{t.upload.tabFile}</span>
                     </button>
                     <button
-                      className={source === "url" ? TAB_ON : TAB_OFF}
+                      className={`${source === "url" ? TAB_ON : TAB_OFF} justify-center`}
                       onClick={() => {
                         setSource("url");
                         setSourceError(null);
@@ -411,12 +403,12 @@ export function UploadPage() {
                       <span>{t.upload.tabUrl}</span>
                     </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-label-sm text-label-sm text-outline">
                       {t.upload.supportedFormats}
                     </span>
                     <span
-                      className="material-symbols-outlined text-outline text-[16px]"
+                      className="material-symbols-outlined text-outline text-[16px] shrink-0"
                       title={t.upload.hwAccelHint}
                     >
                       info
@@ -425,7 +417,7 @@ export function UploadPage() {
                 </div>{" "}
                 {source === "file" && (
                   <div
-                    className={`relative group cursor-pointer rounded-xl p-space-xl flex flex-col items-center justify-center text-center transition-all hover:bg-surface-container-high/60 ${dragging ? "bg-primary-fixed/40" : "bg-surface-container-lowest"}`}
+                    className={`relative group cursor-pointer rounded-xl px-4 py-8 sm:p-space-xl flex flex-col items-center justify-center text-center transition-all hover:bg-surface-container-high/60 ${dragging ? "bg-primary-fixed/40" : "bg-surface-container-lowest"}`}
                     id="dropzone-area"
                     role="button"
                     tabIndex={0}
@@ -524,13 +516,13 @@ export function UploadPage() {
                     <label className="font-label-md text-label-md font-medium text-on-surface mb-2 block">
                       {t.upload.directLinkLabel}
                     </label>{" "}
-                    <div className="flex items-center gap-space-xs">
-                      <div className="relative flex-1 flex items-center bg-surface-container rounded-lg px-3 py-2">
-                        <span className="material-symbols-outlined text-outline mr-2 text-[20px]">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-xs">
+                      <div className="relative flex-1 min-w-0 flex items-center bg-surface-container rounded-lg px-3 py-2">
+                        <span className="material-symbols-outlined text-outline mr-2 text-[20px] shrink-0">
                           link
                         </span>
                         <input
-                          className="w-full bg-transparent text-on-surface font-body-md text-body-md focus:outline-hidden placeholder:text-outline"
+                          className="w-full min-w-0 bg-transparent text-on-surface font-body-md text-body-md focus:outline-hidden placeholder:text-outline"
                           placeholder={t.upload.urlPlaceholder}
                           type="url"
                           value={urlInput}
@@ -541,7 +533,7 @@ export function UploadPage() {
                         />
                       </div>
                       <button
-                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-default"
+                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-default"
                         type="button"
                         disabled={processState !== "idle" || cooldownLeft > 0}
                         onClick={startProcessing}
@@ -551,12 +543,15 @@ export function UploadPage() {
                         </span>
                         <span>
                           {cooldownLeft > 0
-                            ? t.upload.cooldownButtonLabel.replace("{seconds}", String(cooldownLeft))
+                            ? t.upload.cooldownButtonLabel.replace(
+                                "{seconds}",
+                                String(cooldownLeft),
+                              )
                             : t.upload.importUrl}
                         </span>
                       </button>
                     </div>{" "}
-                    <div className="flex items-center gap-4 mt-2 text-on-surface-variant font-label-sm text-label-sm">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-on-surface-variant font-label-sm text-label-sm">
                       <span className="flex items-center gap-1">
                         <span className="w-2 h-2 rounded-full bg-primary"></span> YouTube VOD
                       </span>
@@ -615,7 +610,7 @@ export function UploadPage() {
                   </div>
                 </div>
                 <div className="flex flex-col gap-2 bg-surface-container rounded-xl p-3">
-                  <div className="flex items-center justify-between font-label-md text-label-md">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 font-label-md text-label-md">
                     <span className="text-on-surface font-medium">{t.upload.targetDuration}</span>
                     <span className="text-primary font-bold">
                       {durationRange[0]}s - {durationRange[1]}s{" "}
@@ -649,35 +644,37 @@ export function UploadPage() {
                     />
                   </div>
                   <div className="relative w-full h-5 font-label-sm text-[11px] text-outline px-1">
-                    <span className="absolute left-1">10s (Min)</span>
+                    <span className="absolute left-1">
+                      10s <span className="hidden sm:inline">(Min)</span>
+                    </span>
                     <span
                       className="absolute -translate-x-1/2 text-center whitespace-nowrap"
                       style={{ left: "25%" }}
                     >
-                      30s (Shorts)
+                      30s <span className="hidden sm:inline">(Shorts)</span>
                     </span>
                     <span
                       className="absolute -translate-x-1/2 text-center whitespace-nowrap"
                       style={{ left: "62.5%" }}
                     >
-                      60s (Reels)
+                      60s <span className="hidden sm:inline">(Reels)</span>
                     </span>
                     <span className="absolute right-1">
-                      120s ({t.upload.durationMax})
+                      120s <span className="hidden sm:inline">({t.upload.durationMax})</span>
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-space-sm bg-surface-container rounded-xl px-3 py-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-surface-container rounded-xl px-3 py-2.5">
                   <div className="flex flex-col min-w-0">
                     <span className="font-label-md text-label-md text-on-surface font-medium">
                       {t.upload.targetClips}
                     </span>
-                    <span className="font-body-sm text-xs text-on-surface-variant truncate">
+                    <span className="font-body-sm text-xs text-on-surface-variant">
                       {t.upload.targetClipsDesc}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 bg-surface-container-lowest rounded-full p-1 shadow-xs shrink-0">
+                  <div className="flex items-center self-start sm:self-auto gap-1 bg-surface-container-lowest rounded-full p-1 shadow-xs shrink-0">
                     <button
                       type="button"
                       aria-label={t.upload.decrease5}
@@ -792,8 +789,8 @@ export function UploadPage() {
                       </div>
                     </div>
                     <div className="flex flex-col gap-3 pt-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex flex-col max-w-[80%]">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0 flex-1">
                           <span className="font-label-md text-label-md font-semibold text-on-surface">
                             {t.upload.bRoll}
                           </span>
@@ -801,14 +798,10 @@ export function UploadPage() {
                             {t.upload.bRollDesc}
                           </span>
                         </div>
-                        <Toggle
-                          checked={bRoll}
-                          onChange={setBRoll}
-                          label={t.upload.bRoll}
-                        />
+                        <Toggle checked={bRoll} onChange={setBRoll} label={t.upload.bRoll} />
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div className="flex flex-col max-w-[80%]">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0 flex-1">
                           <span className="font-label-md text-label-md font-semibold text-on-surface">
                             {t.upload.removeSilence}
                           </span>
@@ -823,7 +816,7 @@ export function UploadPage() {
                         />
                       </div>
                       <div className="flex flex-col gap-2 pt-2">
-                        <div className="flex items-center justify-between font-label-md text-label-md">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 font-label-md text-label-md">
                           <span className="text-on-surface font-semibold">
                             {t.upload.viralityThreshold}
                           </span>
@@ -845,13 +838,17 @@ export function UploadPage() {
                         />
                         <div className="relative w-full h-5 text-xs text-on-surface-variant font-medium px-1">
                           <span className="absolute left-1">
-                            50% ({t.upload.viralityLoose})
+                            50% <span className="hidden sm:inline">({t.upload.viralityLoose})</span>
                           </span>
                           <span className="absolute left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
-                            80% ({t.upload.viralityRecommended})
+                            80%{" "}
+                            <span className="hidden sm:inline">
+                              ({t.upload.viralityRecommended})
+                            </span>
                           </span>
                           <span className="absolute right-1">
-                            95% ({t.upload.viralityStrict})
+                            95%{" "}
+                            <span className="hidden sm:inline">({t.upload.viralityStrict})</span>
                           </span>
                         </div>
                         <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -1055,7 +1052,9 @@ export function UploadPage() {
                       {t.upload.clipObjectiveTitle}
                     </h3>
                   </div>
-                  <span className="font-label-sm text-label-sm text-outline">{t.upload.pacingHeuristic}</span>
+                  <span className="font-label-sm text-label-sm text-outline">
+                    {t.upload.pacingHeuristic}
+                  </span>
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="font-label-sm text-label-sm font-medium text-on-surface-variant">
@@ -1155,73 +1154,76 @@ export function UploadPage() {
                 </div>
               </div>
             </div>
-          </div>{" "}
-          <div className="sticky bottom-0 z-30 mt-space-lg pb-space-md">
-            <div className="bg-surface-container-low/95 backdrop-blur-xl rounded-xl p-space-md shadow-[0_-4px_16px_rgba(79,55,138,0.10)] flex flex-col md:flex-row items-center justify-between gap-space-md">
-              <div className="flex items-center gap-space-md">
-                <div className="flex items-center justify-center w-12 h-12 rounded-full bg-secondary-container text-on-secondary-container">
-                  <span className="material-symbols-outlined text-[24px]">tune</span>
-                </div>
-                <div>
-                  <h4 className="font-title-sm text-title-sm font-medium text-on-surface">
-                    {t.upload.summaryTitle}
-                  </h4>{" "}
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
-                    {t.upload.facialTrackingOn} • {t.upload.durationLabel}: {durationRange[0]}s -{" "}
-                    {durationRange[1]}s • {targetClips}{" "}
-                    {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
-                  </p>
-                </div>
+          </div>
+        </div>
+        <div
+          data-testid="upload-bottom-toolbar"
+          className="fixed bottom-0 left-0 right-0 lg:left-(--studio-sidebar-width) z-30 bg-surface-container-low/95 backdrop-blur-xl border-t border-outline-variant/40 shadow-[0_-4px_20px_rgba(79,55,138,0.10)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="max-w-[1720px] mx-auto px-4 sm:px-space-lg py-2.5 sm:py-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-space-md">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="hidden md:flex items-center justify-center w-11 h-11 shrink-0 rounded-full bg-secondary-container text-on-secondary-container">
+                <span className="material-symbols-outlined text-[22px]">tune</span>
               </div>
-              <div className="flex items-center gap-space-sm shrink-0">
-                <div className="text-right hidden sm:block whitespace-nowrap">
-                  <span className="font-label-sm text-label-sm text-outline block">
-                    {t.upload.estimatedCompute}
-                  </span>{" "}
-                  <span className="font-label-md text-label-md font-bold text-on-surface">
-                    {t.upload.pipelineName} ({activeAi.model})
-                  </span>
-                </div>
-                <div
-                  className="flex items-stretch h-11 rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
-                  role="group"
-                  aria-label={t.upload.processActionsAria}
+              <div className="min-w-0">
+                <h4 className="font-title-sm text-title-sm font-medium text-on-surface truncate">
+                  {t.upload.summaryTitle}
+                </h4>
+                <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
+                  {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
+                  {t.upload.facialTrackingOn} • {t.upload.durationLabel}: {durationRange[0]}s -{" "}
+                  {durationRange[1]}s • {targetClips}{" "}
+                  {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-space-sm shrink-0">
+              <div className="text-right hidden md:block whitespace-nowrap">
+                <span className="font-label-sm text-label-sm text-outline block">
+                  {t.upload.estimatedCompute}
+                </span>
+                <span className="font-label-md text-label-md font-bold text-on-surface">
+                  {t.upload.pipelineName} ({activeAi.model})
+                </span>
+              </div>
+              <div
+                className="flex items-stretch w-full sm:w-auto min-h-[44px] rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
+                role="group"
+                aria-label={t.upload.processActionsAria}
+              >
+                <button
+                  className="flex items-center justify-center gap-1.5 flex-1 sm:flex-initial pl-3.5 sm:pl-4 pr-3 whitespace-nowrap font-label-md text-xs sm:text-label-md font-medium hover:bg-primary-container transition-colors cursor-pointer"
+                  type="button"
+                  onClick={() => navigate({ to: "/app/clips" })}
                 >
-                  <button
-                    className="flex items-center gap-1.5 pl-4 pr-3 whitespace-nowrap font-label-md text-label-md font-medium hover:bg-primary-container transition-colors cursor-pointer"
-                    type="button"
-                    onClick={() => navigate({ to: "/app/clips" })}
-                  >
-                    <span className="material-symbols-outlined text-[18px]">history</span>
-                    <span>{t.upload.viewQueue}</span>
-                  </button>
-                  <span className="w-px my-2 bg-on-primary/30" aria-hidden="true"></span>
-                  <button
-                    className="flex items-center gap-1.5 pl-3 pr-5 whitespace-nowrap font-label-md text-label-md font-medium hover:bg-primary-container transition-colors disabled:cursor-default cursor-pointer disabled:opacity-60"
-                    id="start-ai-btn"
-                    type="button"
-                    onClick={startProcessing}
-                    disabled={processState !== "idle" || cooldownLeft > 0}
-                  >
-                    {processLabel ? (
-                      <>
-                        <span
-                          className={`material-symbols-outlined text-[18px] ${processState === "running" ? "animate-spin" : ""}`}
-                          style={{ fontVariationSettings: "'FILL' 1" }}
-                        >
-                          {processIcon}
-                        </span>
-                        <span>{processLabel}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{t.upload.startProcessing}</span>
-                        <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                  <span className="material-symbols-outlined text-[18px]">history</span>
+                  <span>{t.upload.viewQueue}</span>
+                </button>
+                <span className="w-px my-2 bg-on-primary/30 shrink-0" aria-hidden="true"></span>
+                <button
+                  className="flex items-center justify-center gap-1.5 flex-1 sm:flex-initial pl-3 pr-4 sm:pr-5 whitespace-nowrap font-label-md text-xs sm:text-label-md font-medium hover:bg-primary-container transition-colors disabled:cursor-default cursor-pointer disabled:opacity-60"
+                  id="start-ai-btn"
+                  type="button"
+                  onClick={startProcessing}
+                  disabled={processState !== "idle" || cooldownLeft > 0}
+                >
+                  {processLabel ? (
+                    <>
+                      <span
+                        className={`material-symbols-outlined text-[18px] ${processState === "running" ? "animate-spin" : ""}`}
+                        style={{ fontVariationSettings: "'FILL' 1" }}
+                      >
+                        {processIcon}
+                      </span>
+                      <span>{processLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{t.upload.startProcessing}</span>
+                      <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>

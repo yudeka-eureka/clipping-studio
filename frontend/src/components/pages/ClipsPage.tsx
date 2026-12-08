@@ -7,6 +7,7 @@ import { formatTimecode } from "@/lib/timecode";
 import { useJobs } from "@/lib/jobs-context";
 import { getMediaUrl, apiJobs, type Clip } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { buildSelectedAiHeaders } from "@/lib/settings";
 
 type Filter = "all" | "viral" | "hook" | "broll";
 
@@ -40,13 +41,15 @@ const ANCHORS = [
 export function ClipsPage() {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
-  const { jobs, activeJob, setActiveJobId, rerenderJob, updateClip, publishClip } = useJobs();
+  const { jobs, activeJob, setActiveJobId, retryJob, rerenderJob, updateClip, publishClip } =
+    useJobs();
 
   const [playing, setPlaying] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [aspect, setAspect] = useState<"9:16" | "1:1">("9:16");
   const [captionStyle, setCaptionStyle] = useState<(typeof CAPTION_STYLES)[number]["id"]>("gold");
   const [emoji, setEmoji] = useState(true);
@@ -165,6 +168,19 @@ export function ClipsPage() {
     }
   };
 
+  const handleRetryJob = async () => {
+    if (!activeJob || retrying) return;
+    setRetrying(true);
+    try {
+      await retryJob(activeJob.id, buildSelectedAiHeaders());
+      toast.success(t.clips.toastRetryStarted);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : t.clips.toastRetryFailed);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   // If no jobs exist at all
   if (!activeJob) {
     return (
@@ -200,14 +216,15 @@ export function ClipsPage() {
     <>
       <div className="flex flex-col w-full">
         {/* Top Header */}
-        <div className="w-full px-space-md py-space-sm bg-surface-container-low shadow-xs">
+        <div className="w-full px-4 sm:px-space-md py-space-sm bg-surface-container-low shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-sm">
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex items-center gap-1.5 text-body-sm font-body-sm text-on-surface-variant">
                 <span>Studio</span>
                 <span>/</span>
                 <span className="font-medium text-on-surface truncate max-w-xs sm:max-w-md">
-                  {activeJob.name || t.clips.untitledProject.replace("{id}", activeJob.id.slice(-6))}
+                  {activeJob.name ||
+                    t.clips.untitledProject.replace("{id}", activeJob.id.slice(-6))}
                 </span>
                 <span>/</span>
                 <span className="text-primary font-medium">{t.clips.generatedClips}</span>
@@ -239,7 +256,7 @@ export function ClipsPage() {
                 )}
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-end self-end lg:self-auto lg:ml-auto gap-2">
+            <div className="flex flex-wrap items-center justify-start sm:justify-end self-stretch lg:self-auto lg:ml-auto gap-2">
               <button
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors shadow-xs cursor-pointer"
                 type="button"
@@ -308,7 +325,7 @@ export function ClipsPage() {
           </div>
         )}
 
-        <div className="w-full p-space-md flex flex-col gap-space-md">
+        <div className="w-full px-4 sm:px-space-md py-space-md flex flex-col gap-space-md">
           {/* Master Video Player */}
           <div className="w-full bg-surface-container-low rounded-xl shadow-xs overflow-hidden flex flex-col">
             <div className="px-space-md py-2.5 bg-surface-container flex flex-wrap items-center justify-between gap-2">
@@ -329,7 +346,8 @@ export function ClipsPage() {
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface text-on-surface text-label-sm font-label-sm shadow-xs">
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      selectedClip?.status === "error" || (!selectedClip && activeJob.status === "error")
+                      selectedClip?.status === "error" ||
+                      (!selectedClip && activeJob.status === "error")
                         ? "bg-red-500"
                         : "bg-primary"
                     }`}
@@ -538,8 +556,21 @@ export function ClipsPage() {
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
                       <button
                         type="button"
+                        disabled={retrying}
+                        onClick={handleRetryJob}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-label-md font-label-md font-medium hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[18px] ${retrying ? "animate-spin" : ""}`}
+                        >
+                          {retrying ? "progress_activity" : "refresh"}
+                        </span>
+                        <span>{retrying ? t.clips.retryingJobBtn : t.clips.retryJobBtn}</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => navigate({ to: "/app/settings" })}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-label-md font-label-md font-medium hover:bg-primary/90 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-secondary-container text-on-secondary-container text-label-md font-label-md font-medium hover:bg-secondary-fixed transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[18px]">settings</span>
                         <span>{t.clips.openSettingsBtn}</span>
@@ -716,241 +747,245 @@ export function ClipsPage() {
                   disabled={!selectedClip}
                   className="flex flex-col gap-space-md border-0 p-0 m-0 min-w-0 disabled:opacity-50"
                 >
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
-                    {t.clips.aspectRatioLabel}
-                  </span>
-                  <div className="grid grid-cols-2 p-1 rounded-xl bg-surface-container gap-1">
-                    {(
-                      [
-                        { id: "9:16", icon: "smartphone", label: t.clips.aspectVertical },
-                        { id: "1:1", icon: "crop_square", label: t.clips.aspectSquare },
-                      ] as const
-                    ).map((a) => (
-                      <button
-                        key={a.id}
-                        aria-pressed={aspect === a.id}
-                        onClick={() => setAspect(a.id)}
-                        className={
-                          aspect === a.id
-                            ? "flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-surface text-on-surface font-label-sm text-label-sm font-bold shadow-xs cursor-pointer"
-                            : "flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium transition-colors cursor-pointer"
-                        }
-                        type="button"
-                      >
-                        <span
-                          className={`material-symbols-outlined text-[16px] ${aspect === a.id ? "text-primary" : ""}`}
-                        >
-                          {a.icon}
-                        </span>
-                        <span>{a.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col gap-1.5">
                     <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
-                      {locale === "id" ? "Tipografi Subtitle & Gerakan" : "Caption Typography & Motion"}
+                      {t.clips.aspectRatioLabel}
                     </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {CAPTION_STYLES.map((c) => {
-                      const active = captionStyle === c.id;
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setCaptionStyle(c.id)}
-                          className={`p-2 rounded-xl flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-                            active
-                              ? "bg-surface-bright shadow-xs ring-1 ring-primary"
-                              : "bg-surface-container hover:bg-surface-bright"
-                          }`}
-                        >
-                          <span
-                            className={`w-full py-1 rounded-sm text-center text-[10px] tracking-tight ${c.chip}`}
-                          >
-                            {c.tag}
-                          </span>
-                          <span
-                            className={`text-[11px] font-label-sm truncate ${active ? "font-bold text-primary" : "text-on-surface-variant"}`}
-                          >
-                            {c.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container mt-1">
-                    <span className="text-body-sm font-body-sm text-on-surface">
-                      {locale === "id" ? "Sematkan Emoji Otomatis" : "Auto-Emoji Injection"}
-                    </span>
-                    <Toggle
-                      size="sm"
-                      checked={emoji}
-                      onChange={setEmoji}
-                      label={locale === "id" ? "Sematkan Emoji Otomatis" : "Auto-Emoji Injection"}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container">
-                    <span className="text-body-sm font-body-sm text-on-surface">
-                      {locale === "id"
-                        ? "Sorot Kata yang Sedang Diucapkan"
-                        : "Highlight Active Spoken Word"}
-                    </span>
-                    <Toggle
-                      size="sm"
-                      checked={highlightWord}
-                      onChange={setHighlightWord}
-                      label={
-                        locale === "id"
-                          ? "Sorot Kata yang Sedang Diucapkan"
-                          : "Highlight Active Spoken Word"
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
-                    {locale === "id"
-                      ? "Titik Fokus Tracking Reframe"
-                      : "Smart Reframe Tracking Anchor"}
-                  </span>
-                  <div className="flex flex-col gap-1.5" role="radiogroup">
-                    {ANCHORS.map((a) => {
-                      const active = anchor === a.id;
-                      const anchorLabel =
-                        locale === "id"
-                          ? a.id === "speaker1"
-                            ? "Pembicara 1: Pembicara Utama"
-                            : a.id === "speaker2"
-                              ? "Pembicara 2: Moderator"
-                              : "Auto-Pan Suara Aktif"
-                          : a.label;
-                      return (
+                    <div className="grid grid-cols-2 p-1 rounded-xl bg-surface-container gap-1">
+                      {(
+                        [
+                          { id: "9:16", icon: "smartphone", label: t.clips.aspectVertical },
+                          { id: "1:1", icon: "crop_square", label: t.clips.aspectSquare },
+                        ] as const
+                      ).map((a) => (
                         <button
                           key={a.id}
+                          aria-pressed={aspect === a.id}
+                          onClick={() => setAspect(a.id)}
+                          className={
+                            aspect === a.id
+                              ? "flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-surface text-on-surface font-label-sm text-label-sm font-bold shadow-xs cursor-pointer"
+                              : "flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium transition-colors cursor-pointer"
+                          }
                           type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setAnchor(a.id)}
-                          className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors text-left ${
-                            active
-                              ? "bg-primary-fixed/40"
-                              : "bg-surface-container hover:bg-surface-container-high"
-                          }`}
                         >
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`material-symbols-outlined text-[18px] ${active ? "text-primary" : "text-on-surface-variant"}`}
-                            >
-                              {a.icon}
-                            </span>
-                            <span
-                              className={`text-label-sm font-label-sm ${active ? "font-bold text-on-primary-fixed" : "text-on-surface"}`}
-                            >
-                              {anchorLabel}
-                            </span>
-                          </div>
                           <span
-                            className={`material-symbols-outlined text-[18px] ${active ? "text-primary" : "text-outline"}`}
+                            className={`material-symbols-outlined text-[16px] ${aspect === a.id ? "text-primary" : ""}`}
                           >
-                            {active ? "radio_button_checked" : "radio_button_unchecked"}
+                            {a.icon}
                           </span>
+                          <span>{a.label}</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
-                    {locale === "id" ? "Titik Potong & Geser Waktu" : "Trim Points & Millisecond Nudge"}
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1 bg-surface-container p-2 rounded-lg">
-                      <span className="text-[10px] text-on-surface-variant uppercase font-medium">
-                        {t.clips.inPoint}
-                      </span>
-                      <div className="flex items-center justify-between">
-                        <button
-                          className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
-                          type="button"
-                          aria-label="In point -1000 ms"
-                          onClick={() => setInMs((v) => Math.max(0, v - 1000))}
-                        >
-                          -1s
-                        </button>
-                        <span className="font-mono text-xs font-bold text-primary">
-                          {formatTimecode(inMs)}
-                        </span>
-                        <button
-                          className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
-                          type="button"
-                          aria-label="In point +1000 ms"
-                          onClick={() => setInMs((v) => v + 1000)}
-                        >
-                          +1s
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1 bg-surface-container p-2 rounded-lg">
-                      <span className="text-[10px] text-on-surface-variant uppercase font-medium">
-                        {t.clips.outPoint}
-                      </span>
-                      <div className="flex items-center justify-between">
-                        <button
-                          className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
-                          type="button"
-                          aria-label="Out point -1000 ms"
-                          onClick={() => setOutMs((v) => Math.max(inMs + 1000, v - 1000))}
-                        >
-                          -1s
-                        </button>
-                        <span className="font-mono text-xs font-bold text-primary">
-                          {formatTimecode(outMs)}
-                        </span>
-                        <button
-                          className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
-                          type="button"
-                          aria-label="Out point +1000 ms"
-                          onClick={() => setOutMs((v) => v + 1000)}
-                        >
-                          +1s
-                        </button>
-                      </div>
+                      ))}
                     </div>
                   </div>
-                </div>
-                <div className="flex flex-col gap-2 pt-2">
-                  <button
-                    className="w-full py-2.5 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-md text-label-md font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    type="button"
-                    disabled={rendering || !selectedClip}
-                    onClick={handleRerender}
-                  >
-                    <span
-                      className={`material-symbols-outlined text-[18px] ${rendering ? "animate-spin" : ""}`}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
+                        {locale === "id"
+                          ? "Tipografi Subtitle & Gerakan"
+                          : "Caption Typography & Motion"}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                      {CAPTION_STYLES.map((c) => {
+                        const active = captionStyle === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setCaptionStyle(c.id)}
+                            className={`min-w-0 w-full overflow-hidden p-2 rounded-xl flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                              active
+                                ? "bg-surface-bright shadow-xs ring-1 ring-primary"
+                                : "bg-surface-container hover:bg-surface-bright"
+                            }`}
+                          >
+                            <span
+                              className={`w-full py-1 rounded-sm text-center text-[10px] tracking-tight ${c.chip}`}
+                            >
+                              {c.tag}
+                            </span>
+                            <span
+                              className={`w-full text-center text-[11px] font-label-sm truncate ${active ? "font-bold text-primary" : "text-on-surface-variant"}`}
+                            >
+                              {c.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container mt-1">
+                      <span className="text-body-sm font-body-sm text-on-surface">
+                        {locale === "id" ? "Sematkan Emoji Otomatis" : "Auto-Emoji Injection"}
+                      </span>
+                      <Toggle
+                        size="sm"
+                        checked={emoji}
+                        onChange={setEmoji}
+                        label={locale === "id" ? "Sematkan Emoji Otomatis" : "Auto-Emoji Injection"}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container">
+                      <span className="text-body-sm font-body-sm text-on-surface">
+                        {locale === "id"
+                          ? "Sorot Kata yang Sedang Diucapkan"
+                          : "Highlight Active Spoken Word"}
+                      </span>
+                      <Toggle
+                        size="sm"
+                        checked={highlightWord}
+                        onChange={setHighlightWord}
+                        label={
+                          locale === "id"
+                            ? "Sorot Kata yang Sedang Diucapkan"
+                            : "Highlight Active Spoken Word"
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
+                      {locale === "id"
+                        ? "Titik Fokus Tracking Reframe"
+                        : "Smart Reframe Tracking Anchor"}
+                    </span>
+                    <div className="flex flex-col gap-1.5" role="radiogroup">
+                      {ANCHORS.map((a) => {
+                        const active = anchor === a.id;
+                        const anchorLabel =
+                          locale === "id"
+                            ? a.id === "speaker1"
+                              ? "Pembicara 1: Pembicara Utama"
+                              : a.id === "speaker2"
+                                ? "Pembicara 2: Moderator"
+                                : "Auto-Pan Suara Aktif"
+                            : a.label;
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setAnchor(a.id)}
+                            className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors text-left ${
+                              active
+                                ? "bg-primary-fixed/40"
+                                : "bg-surface-container hover:bg-surface-container-high"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`material-symbols-outlined text-[18px] ${active ? "text-primary" : "text-on-surface-variant"}`}
+                              >
+                                {a.icon}
+                              </span>
+                              <span
+                                className={`text-label-sm font-label-sm ${active ? "font-bold text-on-primary-fixed" : "text-on-surface"}`}
+                              >
+                                {anchorLabel}
+                              </span>
+                            </div>
+                            <span
+                              className={`material-symbols-outlined text-[18px] ${active ? "text-primary" : "text-outline"}`}
+                            >
+                              {active ? "radio_button_checked" : "radio_button_unchecked"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-label-sm font-label-sm font-medium text-on-surface-variant">
+                      {locale === "id"
+                        ? "Titik Potong & Geser Waktu"
+                        : "Trim Points & Millisecond Nudge"}
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1 bg-surface-container p-2 rounded-lg">
+                        <span className="text-[10px] text-on-surface-variant uppercase font-medium">
+                          {t.clips.inPoint}
+                        </span>
+                        <div className="flex items-center justify-between">
+                          <button
+                            className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
+                            type="button"
+                            aria-label="In point -1000 ms"
+                            onClick={() => setInMs((v) => Math.max(0, v - 1000))}
+                          >
+                            -1s
+                          </button>
+                          <span className="font-mono text-xs font-bold text-primary">
+                            {formatTimecode(inMs)}
+                          </span>
+                          <button
+                            className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
+                            type="button"
+                            aria-label="In point +1000 ms"
+                            onClick={() => setInMs((v) => v + 1000)}
+                          >
+                            +1s
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1 bg-surface-container p-2 rounded-lg">
+                        <span className="text-[10px] text-on-surface-variant uppercase font-medium">
+                          {t.clips.outPoint}
+                        </span>
+                        <div className="flex items-center justify-between">
+                          <button
+                            className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
+                            type="button"
+                            aria-label="Out point -1000 ms"
+                            onClick={() => setOutMs((v) => Math.max(inMs + 1000, v - 1000))}
+                          >
+                            -1s
+                          </button>
+                          <span className="font-mono text-xs font-bold text-primary">
+                            {formatTimecode(outMs)}
+                          </span>
+                          <button
+                            className="w-6 h-6 rounded-sm bg-surface hover:bg-surface-bright text-on-surface font-bold text-xs cursor-pointer"
+                            type="button"
+                            aria-label="Out point +1000 ms"
+                            onClick={() => setOutMs((v) => v + 1000)}
+                          >
+                            +1s
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 pt-2">
+                    <button
+                      className="w-full py-2.5 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-md text-label-md font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      type="button"
+                      disabled={rendering || !selectedClip}
+                      onClick={handleRerender}
                     >
-                      {rendering ? "progress_activity" : "movie_filter"}
-                    </span>
-                    <span>
-                      {rendering
-                        ? locale === "id"
-                          ? "Merender Klip..."
-                          : "Rendering Clip..."
-                        : t.clips.rerenderBtn}
-                    </span>
-                  </button>
-                  <button
-                    className="w-full py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm font-medium transition-colors cursor-pointer disabled:cursor-default"
-                    type="button"
-                    onClick={resetEdits}
-                  >
-                    {locale === "id" ? "Kembalikan ke Default AI" : "Reset Edits to AI Default"}
-                  </button>
-                </div>
+                      <span
+                        className={`material-symbols-outlined text-[18px] ${rendering ? "animate-spin" : ""}`}
+                      >
+                        {rendering ? "progress_activity" : "movie_filter"}
+                      </span>
+                      <span>
+                        {rendering
+                          ? locale === "id"
+                            ? "Merender Klip..."
+                            : "Rendering Clip..."
+                          : t.clips.rerenderBtn}
+                      </span>
+                    </button>
+                    <button
+                      className="w-full py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm font-medium transition-colors cursor-pointer disabled:cursor-default"
+                      type="button"
+                      onClick={resetEdits}
+                    >
+                      {locale === "id" ? "Kembalikan ke Default AI" : "Reset Edits to AI Default"}
+                    </button>
+                  </div>
                 </fieldset>
               </div>
             </div>

@@ -157,6 +157,8 @@ export interface Translations {
     failed: string;
     queued: string;
     untitledVideo: string;
+    openMenu: string;
+    closeMenu: string;
   };
   upload: {
     pipelineConfig: string;
@@ -356,6 +358,10 @@ export interface Translations {
     jobLogsTitle: string;
     openSettingsBtn: string;
     tryNewProjectBtn: string;
+    retryJobBtn: string;
+    retryingJobBtn: string;
+    toastRetryStarted: string;
+    toastRetryFailed: string;
     noClipSelectedHint: string;
   };
   settings: {
@@ -672,6 +678,8 @@ const translations: Record<Locale, Translations> = {
       failed: "Gagal diproses",
       queued: "Antrean...",
       untitledVideo: "Video Tanpa Judul",
+      openMenu: "Buka menu navigasi",
+      closeMenu: "Tutup menu navigasi",
     },
     upload: {
       pipelineConfig: "Konfigurasi Pipeline",
@@ -683,8 +691,8 @@ const translations: Record<Locale, Translations> = {
       hwAccelHint: "Mendukung render lokal cepat",
       step1: "1",
       step1Title: "Sumber Video Mentah",
-      tabFile: "Upload File Video",
-      tabUrl: "Link Video (YouTube)",
+      tabFile: "Unggah Video",
+      tabUrl: "Link Video",
       dropPrompt: "Tarik & letakkan video utama di sini",
       dropSub: "Format MP4, MOV, MKV, atau WebM didukung hingga resolusi 4K",
       browseFiles: "Pilih File dari Komputer",
@@ -729,7 +737,8 @@ const translations: Record<Locale, Translations> = {
       bRollDesc: "Menghasilkan overlay visual relevan berdasarkan kata kunci topik pembicaraan",
       audioPacing: "Optimasi Audio & Dialog",
       removeSilence: "Pemotongan Jeda Hening & Kata Pengisi",
-      removeSilenceDesc: "Memotong jeda diam > 0.4 detik dan membersihkan keraguan vokal ('uh', 'um')",
+      removeSilenceDesc:
+        "Memotong jeda diam > 0.4 detik dan membersihkan keraguan vokal ('uh', 'um')",
       viralityThreshold: "Ambang Batas Keyakinan Viralitas AI",
       viralityMinimum: "{pct}% Minimum",
       viralityDesc: "Hanya mengekstrak segmen dengan skor hook di persentil {pct}% teratas.",
@@ -738,7 +747,7 @@ const translations: Record<Locale, Translations> = {
       viralityStrict: "Ketat",
       targetPlatform: "Platform Target & Rasio Aspek",
       smartReframe: "Smart Reframe",
-      autoFaceLock: "Auto Face Lock",
+      autoFaceLock: "Kunci Wajah Otomatis",
       step3: "3",
       step3Title: "Tujuan Klip & Instruksi Khusus",
       clipObjective: "Pacing & Gaya Konten",
@@ -756,7 +765,7 @@ const translations: Record<Locale, Translations> = {
       viewQueue: "Antrean Klip",
       summaryTitle: "Ringkasan Produksi Otomatis",
       presetPrefix: "Preset",
-      facialTrackingOn: "Face Tracking AKTIF",
+      facialTrackingOn: "Pelacakan Wajah AKTIF",
       durationLabel: "Durasi",
       clipSingular: "klip",
       clipPlural: "klip",
@@ -768,7 +777,8 @@ const translations: Record<Locale, Translations> = {
       toastSelectFile: "Pilih berkas video terlebih dahulu.",
       toastUnsupportedExt: "Format berkas {ext} tidak didukung. Gunakan MP4, MOV, MKV, atau WebM.",
       toastEnterUrl: "Masukkan link video yang valid.",
-      toastInvalidUrl: "URL tidak valid. Gunakan tautan lengkap yang diawali http:// atau https://.",
+      toastInvalidUrl:
+        "URL tidak valid. Gunakan tautan lengkap yang diawali http:// atau https://.",
       toastCooldownWait: "Tunggu {seconds} detik sebelum membuat proyek video baru.",
       cooldownButtonLabel: "Tunggu {seconds} dtk",
       toastUploadSuccess: "Video berhasil diunggah!",
@@ -778,7 +788,7 @@ const translations: Record<Locale, Translations> = {
         "9:16": {
           title: "TikTok / Shorts / Reels",
           size: "Vertikal 1080x1920",
-          note: "Auto Face Lock",
+          note: "Kunci Wajah Otomatis",
           label: "9:16 Vertikal TikTok",
         },
         "16:9": {
@@ -922,6 +932,10 @@ const translations: Record<Locale, Translations> = {
       jobLogsTitle: "Log Proses Terakhir",
       openSettingsBtn: "Periksa Pengaturan & Kunci API",
       tryNewProjectBtn: "Coba Proyek Baru",
+      retryJobBtn: "Coba Lagi dari Tahap Terakhir",
+      retryingJobBtn: "Memulai Ulang...",
+      toastRetryStarted: "Proyek dilanjutkan dari tahap terakhir.",
+      toastRetryFailed: "Gagal mengulang proyek.",
       noClipSelectedHint: "Pilih atau tunggu klip dibuat untuk menyesuaikan pengaturan.",
     },
     settings: {
@@ -980,8 +994,7 @@ const translations: Record<Locale, Translations> = {
         "Saat menggunakan kredensial API Anda sendiri, seluruh frame video dan momen transkrip dievaluasi langsung tanpa penyimpanan data oleh penyedia AI.",
       pipeline: "Pengaturan Pipeline",
       pipelineTitle: "Aturan Pipeline & Default Render",
-      pipelineSubtitle:
-        "Konfigurasi resolusi default, transkripsi audio, dan subtitle otomatis.",
+      pipelineSubtitle: "Konfigurasi resolusi default, transkripsi audio, dan subtitle otomatis.",
       defaultResolution: "Resolusi Default",
       defaultResolutionSub: "Dimensi standar untuk ekspor klip vertikal & persegi.",
       audioEngine: "Mesin Audio & Transkripsi",
@@ -993,8 +1006,7 @@ const translations: Record<Locale, Translations> = {
         "Sematkan subtitle beranimasi dengan penyorotan kata aktif pada setiap klip.",
       autoCaptionsHint: "Menggunakan timestamp per kata hasil transkrip Whisper.",
       cloudStorage: "Penyimpanan Media Cloud",
-      cloudStorageSub:
-        "Simpan file klip sementara untuk dibagikan atau dikirim ke media sosial.",
+      cloudStorageSub: "Simpan file klip sementara untuk dibagikan atau dikirim ke media sosial.",
       storageProvider: "Penyedia Penyimpanan",
       localStorage: "Penyimpanan Lokal (Default)",
       standardStorageInfo:
@@ -1002,8 +1014,7 @@ const translations: Record<Locale, Translations> = {
       customRetentionHint:
         "Berkas yang lebih lama dari masa simpan ini akan dihapus dari penyimpanan {provider} Anda.",
       retentionPeriod: "Masa Simpan File Klip",
-      retentionSub:
-        "Batas waktu penyimpanan sebelum berkas render klip otomatis dibersihkan.",
+      retentionSub: "Batas waktu penyimpanan sebelum berkas render klip otomatis dibersihkan.",
       socialBuffer: "Penerbitan Media Sosial (Buffer)",
       socialBufferSub:
         "Jadwalkan atau unggah klip langsung ke Instagram Reels, TikTok, YouTube Shorts.",
@@ -1034,8 +1045,7 @@ const translations: Record<Locale, Translations> = {
         removeKey: "Hapus Kunci",
         replaceKey: "Kunci baru akan menggantikan kunci tersimpan.",
         detectKey: "Digunakan untuk deteksi hook klip dengan AI.",
-        storedEncrypted:
-          "Disimpan terenkripsi. Hanya 4 karakter terakhir yang ditampilkan.",
+        storedEncrypted: "Disimpan terenkripsi. Hanya 4 karakter terakhir yang ditampilkan.",
         pastePrompt: "Tempel kunci API Anda.",
       },
       changePassword: {
@@ -1251,6 +1261,8 @@ const translations: Record<Locale, Translations> = {
       failed: "Processing failed",
       queued: "Queued...",
       untitledVideo: "Untitled Video",
+      openMenu: "Open navigation menu",
+      closeMenu: "Close navigation menu",
     },
     upload: {
       pipelineConfig: "Pipeline Config",
@@ -1262,8 +1274,8 @@ const translations: Record<Locale, Translations> = {
       hwAccelHint: "Hardware-accelerated local rendering available",
       step1: "1",
       step1Title: "Raw Video Source",
-      tabFile: "Upload Video File",
-      tabUrl: "Video Link (YouTube)",
+      tabFile: "Upload Video",
+      tabUrl: "Video Link",
       dropPrompt: "Drag & drop master video here",
       dropSub: "MP4, MOV, MKV, or WebM supported up to 4K resolution",
       browseFiles: "browse files",
@@ -1501,6 +1513,10 @@ const translations: Record<Locale, Translations> = {
       jobLogsTitle: "Recent Process Logs",
       openSettingsBtn: "Check Settings & API Key",
       tryNewProjectBtn: "Start New Project",
+      retryJobBtn: "Retry from Last Stage",
+      retryingJobBtn: "Retrying...",
+      toastRetryStarted: "Resuming project from the last completed stage.",
+      toastRetryFailed: "Failed to retry project.",
       noClipSelectedHint: "Select or wait for a clip to customize these options.",
     },
     settings: {
@@ -1564,16 +1580,13 @@ const translations: Record<Locale, Translations> = {
       defaultResolution: "Default Resolution",
       defaultResolutionSub: "Standard canvas dimension for vertical & square exports.",
       audioEngine: "Audio & Transcription Engine",
-      audioEngineSub:
-        "Local Whisper model to detect speech and generate timed subtitles.",
+      audioEngineSub: "Local Whisper model to detect speech and generate timed subtitles.",
       whisperModel: "Whisper Model",
       autoCaptions: "Auto-Captions (Hormozi Style)",
-      autoCaptionsSub:
-        "Burn animated word-by-word highlighted captions onto each clip.",
+      autoCaptionsSub: "Burn animated word-by-word highlighted captions onto each clip.",
       autoCaptionsHint: "Uses word-level timestamp boundaries derived from Whisper transcripts.",
       cloudStorage: "Cloud Media Storage",
-      cloudStorageSub:
-        "Store temporary clip assets for sharing or social publishing.",
+      cloudStorageSub: "Store temporary clip assets for sharing or social publishing.",
       storageProvider: "Storage Provider",
       localStorage: "Local Storage (Default)",
       standardStorageInfo:
@@ -1581,8 +1594,7 @@ const translations: Record<Locale, Translations> = {
       customRetentionHint:
         "Files older than this retention window are deleted from your {provider} storage.",
       retentionPeriod: "Clip Retention Period",
-      retentionSub:
-        "How long generated clips remain before automatic cleanup.",
+      retentionSub: "How long generated clips remain before automatic cleanup.",
       socialBuffer: "Social Publishing (Buffer)",
       socialBufferSub:
         "Schedule or publish clips directly to Instagram Reels, TikTok, YouTube Shorts.",
@@ -1613,8 +1625,7 @@ const translations: Record<Locale, Translations> = {
         removeKey: "Remove key",
         replaceKey: "The new key replaces your saved key.",
         detectKey: "Used for hook detection with AI.",
-        storedEncrypted:
-          "Stored encrypted. Only the last 4 characters are shown after saving.",
+        storedEncrypted: "Stored encrypted. Only the last 4 characters are shown after saving.",
         pastePrompt: "Paste your API key.",
       },
       changePassword: {

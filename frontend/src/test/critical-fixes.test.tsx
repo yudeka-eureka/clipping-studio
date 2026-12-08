@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+import { AppShell } from "@/components/layout/AppShell";
 import { ClipsPage } from "@/components/pages/ClipsPage";
+import { LandingPage } from "@/components/pages/LandingPage";
 import { SettingsPage } from "@/components/pages/SettingsPage";
 import { UploadPage } from "@/components/pages/UploadPage";
 import { Route as AppRoute } from "@/routes/app";
@@ -16,6 +18,18 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
   createFileRoute: () => (opts: unknown) => opts,
   Outlet: () => <div data-testid="outlet" />,
+  Link: ({
+    children,
+    to,
+    activeOptions: _activeOptions,
+    activeProps: _activeProps,
+    inactiveProps: _inactiveProps,
+    ...props
+  }: Record<string, unknown> & { children?: ReactNode; to?: string }) => (
+    <a href={typeof to === "string" ? to : "#"} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 const mockUseAuth = vi.fn();
@@ -180,7 +194,7 @@ describe("PR 1 critical fixes", () => {
     expect(screen.queryByText(/Terhubung ✓|Connected ✓/)).not.toBeInTheDocument();
   });
 
-  it("shows Failed status and recovery UI instead of Analyzing on failed job in ClipsPage", () => {
+  it("shows Failed status and recovery UI instead of Analyzing on failed job in ClipsPage", async () => {
     const failedJob: Job = {
       id: "20261204-080058-b5950c",
       name: "Demo Video",
@@ -195,10 +209,12 @@ describe("PR 1 critical fixes", () => {
       options: { aspect: "9:16" },
     };
 
+    const retryJobSpy = vi.fn().mockResolvedValue({ ...failedJob, status: "queued", error: null });
     mockUseJobs.mockReturnValue({
       jobs: [failedJob],
       activeJob: failedJob,
       setActiveJobId: vi.fn(),
+      retryJob: retryJobSpy,
       rerenderJob: vi.fn(),
       updateClip: vi.fn(),
       publishClip: vi.fn(),
@@ -212,13 +228,22 @@ describe("PR 1 critical fixes", () => {
 
     expect(screen.queryByText(/Menganalisis|Analyzing/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: /Pemrosesan Video Gagal|Video Processing Failed/ }),
+      screen.getByText(/Pemrosesan Video Gagal|Video Processing Failed/, { selector: "h2" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Gemini API \(400\)/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Pengaturan|Settings/i })).toBeInTheDocument();
+
+    const retryBtn = screen
+      .getByText(/Coba Lagi dari Tahap Terakhir|Retry from Last Stage/i)
+      .closest("button");
+    expect(retryBtn).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(retryBtn!);
+    });
+    expect(retryJobSpy).toHaveBeenCalledWith("20261204-080058-b5950c", expect.any(Object));
+    expect(screen.getByText(/Pengaturan|Settings/).closest("button")).toBeInTheDocument();
 
     // Customizer fieldset should be disabled when no clip exists
-    const rerenderBtn = screen.getByRole("button", { name: /Render Ulang|Rerender Clip/i });
+    const rerenderBtn = screen.getByText(/Render Ulang|Rerender Clip/i).closest("button");
     expect(rerenderBtn).toBeDisabled();
   });
 
@@ -248,6 +273,9 @@ describe("PR 1 critical fixes", () => {
       </I18nProvider>,
     );
     await waitFor(() => expect(getCfgSpy).toHaveBeenCalledTimes(1));
+    const toolbar = screen.getByTestId("upload-bottom-toolbar");
+    expect(toolbar.className).toContain("fixed");
+    expect(toolbar.className).toContain("bottom-0");
 
     // Switch to URL tab and submit invalid URL
     fireEvent.click(document.getElementById("tab-btn-url")!);
@@ -303,5 +331,47 @@ describe("PR 1 critical fixes", () => {
     // Simulating modal close (isAuthModalOpen stays false) must not re-open automatically
     rerender(<AppLayout />);
     expect(openAuthModal).toHaveBeenCalledTimes(1);
+  });
+
+  it("toggles mobile burger sidebar drawer open and closes on Escape", () => {
+    mockUseJobs.mockReturnValue({ jobs: [], setActiveJobId: vi.fn() });
+
+    render(
+      <I18nProvider>
+        <AppShell>
+          <div>Workspace Content</div>
+        </AppShell>
+      </I18nProvider>,
+    );
+
+    const aside = document.getElementById("studio-sidebar")!;
+    const openBtn = screen.getByLabelText(/Buka menu navigasi|Open navigation menu/);
+    expect(openBtn).toHaveAttribute("aria-expanded", "false");
+    expect(aside.className).toContain("-translate-x-full");
+
+    fireEvent.click(openBtn);
+    expect(openBtn).toHaveAttribute("aria-expanded", "true");
+    expect(aside.className).toContain("translate-x-0");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(openBtn).toHaveAttribute("aria-expanded", "false");
+    expect(aside.className).toContain("-translate-x-full");
+  });
+
+  it("switches landing hero preview imagery consistently when toggling language", () => {
+    render(
+      <I18nProvider>
+        <LandingPage />
+      </I18nProvider>,
+    );
+
+    const desktopImg = screen.getByAltText(
+      /Workspace Clipping Studio|Clipping Studio workspace/i,
+    ) as HTMLImageElement;
+    expect(desktopImg.getAttribute("src")).toBe("/landing/workspace-desktop.png");
+
+    const toggleBtn = screen.getByTitle(/Switch to English|Ganti ke Bahasa Indonesia/i);
+    fireEvent.click(toggleBtn);
+    expect(desktopImg.getAttribute("src")).toBe("/landing/workspace-desktop-en.png");
   });
 });

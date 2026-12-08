@@ -300,7 +300,9 @@ export function SettingsPage() {
   const [resolution, setResolution] = useState(DEFAULTS.resolution);
   const [provider, setProvider] = useState<HookProviderId>(DEFAULTS.provider);
   const [version, setVersion] = useState(DEFAULTS.version);
-  const [perProviderModels, setPerProviderModels] = useState<Partial<Record<HookProviderId, string>>>({});
+  const [perProviderModels, setPerProviderModels] = useState<
+    Partial<Record<HookProviderId, string>>
+  >({});
   const [liveModels, setLiveModels] = useState<Partial<Record<HookProviderId, string[]>>>({});
   const [refreshed, setRefreshed] = useState<Partial<Record<HookProviderId, boolean>>>({});
   const [refreshing, setRefreshing] = useState(false);
@@ -596,9 +598,7 @@ export function SettingsPage() {
       );
     } catch (err: unknown) {
       const msg =
-        err instanceof Error
-          ? err.message
-          : t.settings.toastConnectError.replace("{provider}", id);
+        err instanceof Error ? err.message : t.settings.toastConnectError.replace("{provider}", id);
       setKeyVerification(id, "error", msg);
       toast.error(msg);
     }
@@ -723,7 +723,7 @@ export function SettingsPage() {
   return (
     <>
       <div className="flex flex-col w-full">
-        <div className="relative w-full max-w-7xl mx-auto px-space-md sm:px-space-lg lg:px-space-xl py-space-lg flex flex-col gap-space-lg">
+        <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-space-lg lg:px-space-xl py-space-md sm:py-space-lg flex flex-col gap-space-lg">
           <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md pb-space-xs">
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex items-center gap-space-xs">
@@ -742,13 +742,14 @@ export function SettingsPage() {
                 {t.settings.subtitle}
               </p>
             </div>
-            <div className="flex items-center gap-space-sm self-start lg:self-center shrink-0">
+            <div className="flex flex-wrap items-center gap-space-sm self-start lg:self-center shrink-0">
               <button
                 className="px-space-md py-2.5 rounded-full text-primary hover:bg-primary-fixed/30 font-label-lg text-label-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                 type="button"
                 onClick={discard}
               >
-                <span className="material-symbols-outlined text-[18px]">replay</span> {t.settings.discard}
+                <span className="material-symbols-outlined text-[18px]">replay</span>{" "}
+                {t.settings.discard}
               </button>
               <button
                 className="px-space-lg py-2.5 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-lg text-label-lg shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer"
@@ -1084,7 +1085,7 @@ export function SettingsPage() {
                     description={t.settings.cloudStorageSub}
                   >
                     <div
-                      className="grid grid-cols-3 p-1 rounded-lg bg-surface-container-lowest gap-1"
+                      className="grid grid-cols-1 sm:grid-cols-3 p-1 rounded-lg bg-surface-container-lowest gap-1"
                       role="radiogroup"
                       aria-label={t.settings.storageProvider}
                     >
@@ -1095,17 +1096,19 @@ export function SettingsPage() {
                           role="radio"
                           aria-checked={storage === p}
                           onClick={() => setStorage(p)}
-                          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md font-label-md text-label-md font-medium transition-all cursor-pointer ${
+                          className={`min-w-0 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md font-label-md text-xs font-medium transition-all cursor-pointer ${
                             storage === p
                               ? "bg-secondary-container text-on-secondary-container shadow-xs font-semibold"
                               : "text-on-surface-variant hover:text-on-surface"
                           }`}
                         >
-                          <span className="material-symbols-outlined text-[18px]">
+                          <span className="material-symbols-outlined text-[18px] shrink-0">
                             {STORAGE_PROVIDERS[p].icon}
                           </span>
                           <span className="truncate">
-                            {p === "standard" ? t.settings.localStorage : STORAGE_PROVIDERS[p].label}
+                            {p === "standard"
+                              ? t.settings.localStorage
+                              : STORAGE_PROVIDERS[p].label}
                           </span>
                         </button>
                       ))}
@@ -1164,7 +1167,7 @@ export function SettingsPage() {
                               : `Files older than this are deleted from your ${STORAGE_PROVIDERS[storage].label} storage.`
                           }
                         >
-                          <div className="flex items-center gap-space-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-space-xs">
                             <div className="w-28">
                               <TextBox
                                 id="retention-value"
@@ -1347,7 +1350,7 @@ export function SettingsPage() {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-space-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-space-xs">
                       <div
                         className={`${boxClass("container")} flex-1 min-w-0`}
                         id={`key-${keyProvider}`}
@@ -1415,7 +1418,9 @@ export function SettingsPage() {
                   </span>
                   <div className="flex flex-col gap-1">
                     <span className="font-title-sm text-title-sm text-on-surface font-medium">
-                      {locale === "id" ? "Jaminan Privasi Data 100%" : "Zero Data Training Guarantee"}
+                      {locale === "id"
+                        ? "Jaminan Privasi Data 100%"
+                        : "Zero Data Training Guarantee"}
                     </span>
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
                       {locale === "id"
@@ -1457,9 +1462,7 @@ export function SettingsPage() {
               });
               setApiKeys((k) => ({ ...k, [keyProvider]: key }));
               setKeyStatus((st) => ({ ...st, [keyProvider]: "idle" }));
-              toast.success(
-                t.settings.toastKeySaved.replace("{provider}", providerInfo.label),
-              );
+              toast.success(t.settings.toastKeySaved.replace("{provider}", providerInfo.label));
               void fetchModelsForProvider(provider, true, key);
             } catch (err: unknown) {
               toast.error(err instanceof Error ? err.message : t.settings.toastKeySaveError);

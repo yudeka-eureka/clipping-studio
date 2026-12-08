@@ -695,15 +695,54 @@ async def _sleep_while_job_active(job_id: str, delay_seconds: float) -> bool:
     return job_id in store.jobs
 
 
-async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
+def find_existing_source(job: dict) -> Path | None:
+    """Locate an already-downloaded or uploaded source video on disk for this job."""
+    job_dir = store.dir(job["id"])
+    source_name = job.get("source")
+    if source_name:
+        candidate = job_dir / str(source_name)
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            return candidate
+    files = sorted(job_dir.glob("source.*"), key=lambda p: p.stat().st_size, reverse=True)
+    for f in files:
+        if f.suffix not in (".part", ".ytdl") and f.is_file() and f.stat().st_size > 0:
+            return f
+    return None
+
+
+def infer_resume_stage(job: dict) -> str:
+    """Return the pipeline stage to resume from: 'render', 'analyze', or 'download'."""
+    src = find_existing_source(job)
+    has_meta = isinstance(job.get("meta"), dict) and bool(job["meta"].get("duration"))
+    if src is not None and has_meta:
+        if job.get("clips"):
+            return "render"
+        return "analyze"
+    return "download"
+
+
+def _cleanup_temp_analysis_files(job_id: str) -> None:
+    job_dir = store.dir(job_id)
+    (job_dir / "proxy.mp4").unlink(missing_ok=True)
+    shutil.rmtree(job_dir / "frames", ignore_errors=True)
+
+
+async def run(
+    job: dict,
+    upload_path: Path | None,
+    url: str | None,
+    *,
+    existing_src: Path | None = None,
+    existing_meta: dict | None = None,
+) -> None:
     loop = asyncio.get_running_loop()
     opts = job["options"]
     await store.log(job, "Masuk antrean.")
 
     max_retries = ai_high_demand_max_retries()
     attempt = 0
-    src: Path | None = None
-    meta: dict | None = None
+    src: Path | None = existing_src
+    meta: dict | None = existing_meta
     proxy: Path | None = None
     words: list[dict] | None = None
     frames: list[tuple[float, bytes]] | None = None
@@ -866,9 +905,7 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
                 if uploaded is not None:
                     await asyncio.to_thread(gemini.delete_file, key, uploaded)
                 if retry_delay is None:
-                    if proxy:
-                        proxy.unlink(missing_ok=True)
-                    shutil.rmtree(store.dir(job["id"]) / "frames", ignore_errors=True)
+                    _cleanup_temp_analysis_files(job["id"])
                     job.pop("_ai_context", None)
 
         # Dilepas dari pipeline_lock supaya antrean job user lain jalan lebih dulu.
@@ -898,3 +935,68 @@ async def run(job: dict, upload_path: Path | None, url: str | None) -> None:
                 progress=0,
             )
         await store.log(job, f"🔄 Melanjutkan job (percobaan {attempt}/{max_retries}) dari antrean ulang.")
+
+
+async def resume_or_retry(job: dict) -> None:
+    """Resume an interrupted or failed job from its furthest completed stage on disk."""
+    if job["id"] not in store.jobs:
+        job.pop("_ai_context", None)
+        return
+
+    stage = infer_resume_stage(job)
+    job["error"] = None
+
+    if stage == "render":
+        job_dir = store.dir(job["id"])
+        pending_clips = [
+            c for c in (job.get("clips") or [])
+            if c.get("status") != "ready"
+            or not c.get("file")
+            or not (job_dir / str(c["file"])).is_file()
+        ]
+        if pending_clips:
+            await store.log(job, f"🔄 Melanjutkan render {len(pending_clips)} klip yang belum selesai.")
+            await store.update(job, status="rendering", error=None, stage="Melanjutkan render klip…")
+            await asyncio.gather(*(render(job, c) for c in pending_clips))
+
+        clips = job.get("clips") or []
+        ready = sum(c.get("status") == "ready" for c in clips)
+        failed = [c for c in clips if c.get("status") == "error"]
+        if ready == 0 and failed:
+            err = failed[0].get("error") or "Gagal merender klip."
+            await store.update(job, status="error", error=err, stage="Gagal")
+        else:
+            _cleanup_temp_analysis_files(job["id"])
+            await store.update(job, status="done", error=None, stage=f"Selesai — {ready} klip siap", progress=1)
+        job.pop("_ai_context", None)
+        return
+
+    src = find_existing_source(job)
+    if stage == "analyze" and src is not None:
+        await store.log(job, "🔄 Melanjutkan job dari tahap analisis AI (video sumber sudah tersedia).")
+        await run(job, src, None, existing_src=src, existing_meta=job["meta"])
+        return
+
+    if src is not None:
+        await store.log(job, "🔄 Melanjutkan job dari tahap pemeriksaan video.")
+        await run(job, src, None)
+        return
+
+    if job.get("source_type") == "url":
+        raw_url = job.get("source_url") or (
+            job.get("name") if str(job.get("name", "")).startswith(("http://", "https://")) else None
+        )
+        if not raw_url:
+            msg = "URL video sumber tidak tersedia untuk diulang."
+            await store.log(job, f"❌ {msg}")
+            await store.update(job, status="error", error=msg, stage="Gagal")
+            job.pop("_ai_context", None)
+            return
+        await store.log(job, f"🔄 Mengulang pengunduhan video dari {raw_url}")
+        await run(job, None, str(raw_url))
+        return
+
+    msg = "File video sumber tidak lagi tersedia di disk. Silakan unggah ulang video Anda."
+    await store.log(job, f"❌ {msg}")
+    await store.update(job, status="error", error=msg, stage="Gagal")
+    job.pop("_ai_context", None)

@@ -7,17 +7,31 @@ function BrandWordmark({ label }: { label: string }) {
   return (
     <>
       <span className="wordmark-badge" aria-hidden="true">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="3" y="4.5" width="18" height="15" rx="3" />
-          <path d="M8 4.5v15M16 4.5v15M3 9.5h5M16 9.5h5M3 14.5h5M16 14.5h5" />
-          <path d="m10.5 9.8 4 2.2-4 2.2z" fill="currentColor" stroke="none" />
+        <svg viewBox="0 0 64 64" fill="none">
+          <circle cx="44" cy="13.5" r="4.5" stroke="#e9ddff" strokeWidth="3.4" />
+          <path d="M41 17.5 L20.5 52" stroke="#e9ddff" strokeWidth="3.8" strokeLinecap="round" />
+          <rect
+            x="8"
+            y="24.5"
+            width="48"
+            height="19.5"
+            rx="3.2"
+            fill="#573f98"
+            stroke="#ffffff"
+            strokeWidth="3"
+          />
+          <rect x="12" y="27.4" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="18.5" y="27.4" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="41.5" y="27.4" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="48" y="27.4" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="12" y="38.6" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="18.5" y="38.6" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="41.5" y="38.6" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <rect x="48" y="38.6" width="4" height="2.6" rx="0.7" fill="#ffffff" />
+          <path d="M23 17.5 L43.5 52" stroke="#573f98" strokeWidth="6.4" strokeLinecap="round" />
+          <circle cx="20" cy="13.5" r="4.5" stroke="#ffffff" strokeWidth="3.4" />
+          <path d="M23 17.5 L43.5 52" stroke="#ffffff" strokeWidth="3.8" strokeLinecap="round" />
+          <circle cx="32.2" cy="32.8" r="2.3" fill="#e9ddff" />
         </svg>
       </span>
       <span className="wordmark-text">{label}</span>
@@ -32,6 +46,14 @@ export function LandingPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const l = t.landing;
+  const heroMobileSrc =
+    locale === "en" ? "/landing/workspace-mobile-en.png" : "/landing/workspace-mobile.png";
+  const heroDesktopSrc =
+    locale === "en" ? "/landing/workspace-desktop-en.png" : "/landing/workspace-desktop.png";
+  const productAspectSrc =
+    locale === "en"
+      ? "/landing/target-platform-aspect-ratio-en.png"
+      : "/landing/target-platform-aspect-ratio.png";
 
   const handleStartClipping = () => {
     if (user) {
@@ -117,14 +139,13 @@ export function LandingPage() {
           >
             <span className="material-symbols-outlined text-[16px] text-[#6750a4]">translate</span>
             <span>
-              {l.languageLabel}:{" "}
-              <strong>{locale === "id" ? "Bahasa Indonesia" : "English"}</strong>
+              {l.languageLabel}: <strong>{locale === "id" ? "Bahasa Indonesia" : "English"}</strong>
             </span>
           </button>
           {user ? (
-            <Link to="/app" onClick={() => setMobileNavOpen(false)} className="text-link">
-              {l.openWorkspace} (@{user.username})
-            </Link>
+            <span className="text-sm text-[#494551]">
+              {l.hello} <strong>@{user.username}</strong>
+            </span>
           ) : (
             <button className="text-link" type="button" onClick={() => handleOpenAuth("signin")}>
               {l.signIn}
@@ -173,8 +194,8 @@ export function LandingPage() {
 
           <div className="hero-visual" aria-label={l.heroVisualAria} role="img">
             <picture className="hero-screenshot">
-              <source media="(max-width: 650px)" srcSet="/landing/workspace-mobile.png" />
-              <img src="/landing/workspace-desktop.png" alt={l.heroScreenshotAlt} />
+              <source media="(max-width: 650px)" srcSet={heroMobileSrc} />
+              <img src={heroDesktopSrc} alt={l.heroScreenshotAlt} />
             </picture>
             <div className="visual-glow"></div>
           </div>
@@ -356,7 +377,7 @@ export function LandingPage() {
             </div>
             <div className="product-window">
               <picture className="product-screenshot">
-                <img src="/landing/target-platform-aspect-ratio.png" alt={l.productImgAlt} />
+                <img src={productAspectSrc} alt={l.productImgAlt} />
               </picture>
             </div>
           </div>

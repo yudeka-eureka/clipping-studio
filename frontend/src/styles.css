@@ -309,9 +309,3 @@
     "opsz" 24;
   user-select: none;
 }
-
-@media (max-width: 639px) {
-  :root {
-    --studio-sidebar-width: 8.5rem;
-  }
-}

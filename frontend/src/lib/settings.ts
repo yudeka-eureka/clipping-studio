@@ -319,6 +319,23 @@ export function loadSelectedAiConfig(): { provider: string; model: string } | nu
   return null;
 }
 
+export function buildSelectedAiHeaders(fallback?: {
+  provider: string;
+  model: string;
+}): Record<string, string> {
+  const cfg = loadSelectedAiConfig() ?? fallback;
+  if (!cfg) return {};
+  const headers: Record<string, string> = {};
+  const kp = cfg.provider in HOOK_PROVIDERS ? keyProviderFor(cfg.provider as HookProviderId) : null;
+  if (kp) {
+    headers["X-AI-Provider"] = kp;
+  }
+  if (cfg.model) {
+    headers["X-AI-Model"] = cfg.model;
+  }
+  return headers;
+}
+
 /** Saved keys are shown masked, keeping only the last 4 characters. */
 export function maskApiKey(key: string): string {
   if (!key) return "";
