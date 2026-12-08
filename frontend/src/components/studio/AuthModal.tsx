@@ -178,7 +178,7 @@ export function AuthModal({
               <img
                 alt="Clipping Studio Logo"
                 className="w-12 h-12 object-contain"
-                src="/logo.svg"
+                src="/logo.svg?v=3"
               />
               <div className="absolute -bottom-1 -right-1 bg-primary text-on-primary rounded-full p-1 shadow-xs flex items-center justify-center">
                 <span

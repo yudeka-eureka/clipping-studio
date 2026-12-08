@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
 
-const LOGO_URL = "/logo.svg";
+const LOGO_URL = "/logo.svg?v=3";
 export const PROFILE_URL =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuDbF9oYmtvNImP3MhYMJS1zUvoiGJGUh6kzqHC0bqyafAkh3aKb6Gq9GSOP_Av-sZ2EkOVmvdNaM_zHrhAHgPVzFyFUy9RQ-8cw6h_kRTsHObkZQ8P9OpLRhEWvEyhldNxIHxpK0Fv0aWQyemvph8nUyjuwEStD9K3O1zNT0pQ5uK9a6DlAiNwwTyk9RZ8EWRYpEn38adCHB40IDUUXxkB3569-WeVMwZit2EqAiD9D";
 
