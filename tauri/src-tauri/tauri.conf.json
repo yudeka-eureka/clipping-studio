@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Clipping Studio",
+  "mainBinaryName": "clipping-studio",
+  "version": "0.1.0",
+  "identifier": "com.clippingstudio.desktop",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../../frontend/dist/client",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../frontend", "wait": false },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../frontend" }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Clipping Studio",
+        "url": "/app/clips",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "center": true,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self' ipc: http://ipc.localhost",
+        "connect-src": "'self' ipc: http://ipc.localhost asset: http://asset.localhost https:",
+        "img-src": "'self' asset: http://asset.localhost data: blob: https:",
+        "media-src": "'self' asset: http://asset.localhost blob:",
+        "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src": "'self' data: https://fonts.gstatic.com",
+        "script-src": "'self'"
+      },
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/**", "$APPLOCALDATA/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Video",
+    "shortDescription": "Turn long videos into short clips with your installed AI agents",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": ["ffmpeg", "gstreamer1.0-libav", "gstreamer1.0-plugins-good"]
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "clipping-studio-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Tauri v2 desktop shell for Clipping Studio. The UI lives in ../frontend.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../frontend/public/logo.svg -o src-tauri/icons"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

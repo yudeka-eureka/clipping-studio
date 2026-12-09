@@ -9,14 +9,27 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// Tauri desktop target: a static SPA (no SSR server, no Nitro) written to dist/client.
+// The Tauri CLI sets TAURI_ENV_PLATFORM for its before-dev/before-build commands, which keeps the
+// switch cross-platform; `VITE_TARGET=tauri` forces it manually. The web build is unchanged otherwise.
+const isTauriBuild =
+  process.env["VITE_TARGET"] === "tauri" || Boolean(process.env["TAURI_ENV_PLATFORM"]);
+
 export default defineConfig({
+  ...(isTauriBuild ? { nitro: false as const } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    ...(isTauriBuild
+      ? { spa: { enabled: true, prerender: { outputPath: "/index.html", crawlLinks: false } } }
+      : {}),
   },
   vite: {
+    ...(isTauriBuild ? { clearScreen: false, envPrefix: ["VITE_", "TAURI_ENV_"] } : {}),
     server: {
+      // Tauri's devUrl points at 1420 so desktop dev never collides with the web dev server (8080).
+      ...(isTauriBuild ? { port: 1420, strictPort: true } : {}),
       proxy: {
         "/api": {
           target: "http://127.0.0.1:8765",

@@ -1,0 +1,56 @@
+//! Entry points that run without a window: `--doctor`, `--version` (and `--mcp`, see `mcp`).
+
+use std::sync::Arc;
+
+use crate::events::NoopEvents;
+use crate::state::AppState;
+use crate::storage::paths::AppPaths;
+
+/// Returns the exit code when `args` asked for a headless mode, `None` to start the GUI.
+pub fn run(args: &[String]) -> Option<i32> {
+    match args.first().map(String::as_str)? {
+        "--version" | "-V" => {
+            println!("clipping-studio {}", env!("CARGO_PKG_VERSION"));
+            Some(0)
+        }
+        "--doctor" => Some(block_on(doctor())),
+        _ => None,
+    }
+}
+
+fn block_on(fut: impl std::future::Future<Output = i32>) -> i32 {
+    match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(rt) => rt.block_on(fut),
+        Err(err) => {
+            eprintln!("tokio runtime: {err}");
+            1
+        }
+    }
+}
+
+pub fn headless_state() -> Result<Arc<AppState>, String> {
+    crate::sys::env_path::warm_up();
+    AppState::new(AppPaths::default_data_dir(), Arc::new(NoopEvents)).map_err(|e| e.to_string())
+}
+
+/// Print the System Doctor report as JSON (handy for CI and bug reports).
+async fn doctor() -> i32 {
+    let state = match headless_state() {
+        Ok(state) => state,
+        Err(err) => {
+            eprintln!("{err}");
+            return 1;
+        }
+    };
+    let report = crate::doctor::run(&state).await;
+    match serde_json::to_string_pretty(&report) {
+        Ok(text) => {
+            println!("{text}");
+            0
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            1
+        }
+    }
+}
