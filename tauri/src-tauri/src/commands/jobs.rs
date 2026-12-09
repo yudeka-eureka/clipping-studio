@@ -96,10 +96,15 @@ pub fn job_options(raw: Value, settings: &AppSettings) -> AppResult<JobOptions> 
     let mut options: JobOptions = serde_json::from_value(raw)
         .map_err(|e| AppError::Invalid(format!("Opsi proyek tidak valid: {e}")))?;
     options = options.normalized();
-    if options.agent.as_deref().is_none_or(|a| a.trim().is_empty()) {
+    if options.agent.as_deref().map_or(true, |a| a.trim().is_empty()) {
         options.agent = settings.default_agent.clone();
     }
-    if options.model.as_deref().is_none_or(|m| m.trim().is_empty()) {
+    if let Some(agent) = options.agent.as_deref() {
+        if agent != "mcp" && crate::agents::AgentId::parse(agent).is_none() {
+            return Err(AppError::Invalid(format!("Agen AI tidak dikenal: {agent}")));
+        }
+    }
+    if options.model.as_deref().map_or(true, |m| m.trim().is_empty()) {
         options.model = options.agent.as_deref().and_then(|a| settings.model_for(a));
     }
     if options.analysis_mode.is_none() {
@@ -468,11 +473,21 @@ mod tests {
     }
 
     #[test]
+    fn unknown_agents_are_rejected() {
+        let settings = AppSettings::default();
+        assert!(job_options(json!({ "agent": "chatgpt-web" }), &settings).is_err());
+        assert_eq!(job_options(json!({ "agent": "mcp" }), &settings).unwrap().agent.as_deref(), Some("mcp"));
+        assert_eq!(job_options(json!({ "agent": "agy" }), &settings).unwrap().agent.as_deref(), Some("agy"));
+    }
+
+    #[test]
     fn options_get_desktop_defaults_and_ignore_web_only_fields() {
-        let mut settings = AppSettings::default();
-        settings.default_agent = Some("claude".into());
-        settings.agent_models.insert("claude".into(), "sonnet".into());
-        settings.job_retention_hours = 0;
+        let settings = AppSettings {
+            default_agent: Some("claude".into()),
+            agent_models: [("claude".to_string(), "sonnet".to_string())].into_iter().collect(),
+            job_retention_hours: 0,
+            ..AppSettings::default()
+        };
         let raw = json!({ "num_clips": 40, "aspect": "9:16", "virality_threshold": 80,
                           "custom_dimensions": { "width": 1080, "height": 1920 } });
         let o = job_options(raw, &settings).unwrap();

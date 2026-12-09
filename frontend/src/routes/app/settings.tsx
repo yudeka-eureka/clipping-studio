@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DesktopSettingsPage } from "@/components/pages/DesktopSettingsPage";
 import { SettingsPage } from "@/components/pages/SettingsPage";
+import { isTauri } from "@/lib/runtime";
 
 export const Route = createFileRoute("/app/settings")({
   head: () => ({
@@ -24,5 +26,6 @@ export const Route = createFileRoute("/app/settings")({
 });
 
 function Page() {
-  return <SettingsPage />;
+  // The desktop app has no API keys to manage: installed agents, MCP and System Doctor instead.
+  return isTauri() ? <DesktopSettingsPage /> : <SettingsPage />;
 }

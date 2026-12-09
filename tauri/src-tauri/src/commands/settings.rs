@@ -87,10 +87,10 @@ pub async fn get_studio_config(state: State<'_, Arc<AppState>>) -> AppResult<Val
 
 /// Partial update: `{ "default_agent": "claude", "whisper_model": "medium" }`.
 #[tauri::command]
-pub async fn update_settings(state: State<'_, Arc<AppState>>, patch: Value) -> AppResult<Value> {
+pub async fn update_settings(state: State<'_, Arc<AppState>>, patch: Value) -> AppResult<AppSettings> {
     let next = state.settings()?.patched(&patch)?;
     next.save(&state.db)?;
-    studio_config(&state).await
+    Ok(next)
 }
 
 #[tauri::command]

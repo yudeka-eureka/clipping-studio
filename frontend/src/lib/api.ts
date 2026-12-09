@@ -156,6 +156,9 @@ export interface StudioConfig {
   whisper_downloaded?: Record<string, boolean>;
   whisper_language: string;
   whisper_languages: string[];
+  /** Desktop: human-readable labels for the lists above. */
+  whisper_model_labels?: Record<string, string>;
+  whisper_language_labels?: Record<string, string>;
   aspects: string[];
   max_filesize_mb: number;
   max_duration_minutes: number;

@@ -1,5 +1,6 @@
 //! Entry points that run without a window: `--doctor`, `--version` (and `--mcp`, see `mcp`).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::events::NoopEvents;
@@ -14,8 +15,28 @@ pub fn run(args: &[String]) -> Option<i32> {
             Some(0)
         }
         "--doctor" => Some(block_on(doctor())),
+        "--mcp" => Some(block_on(mcp(data_dir_arg(&args[1..])))),
         _ => None,
     }
+}
+
+/// `--data-dir <path>` (written by the MCP registration so GUI apps reach the same database).
+fn data_dir_arg(args: &[String]) -> Option<PathBuf> {
+    let pos = args.iter().position(|a| a == "--data-dir")?;
+    args.get(pos + 1).filter(|p| !p.is_empty()).map(PathBuf::from)
+}
+
+/// The MCP stdio server. stdout is reserved for protocol messages.
+async fn mcp(data_dir: Option<PathBuf>) -> i32 {
+    let dir = data_dir.unwrap_or_else(AppPaths::default_data_dir);
+    let state = match AppState::new(dir, Arc::new(NoopEvents)) {
+        Ok(state) => state,
+        Err(err) => {
+            eprintln!("clipping-studio mcp: {err}");
+            return 1;
+        }
+    };
+    crate::mcp::server::serve(state).await
 }
 
 fn block_on(fut: impl std::future::Future<Output = i32>) -> i32 {

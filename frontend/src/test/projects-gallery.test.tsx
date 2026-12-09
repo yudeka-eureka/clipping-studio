@@ -301,7 +301,8 @@ describe("Project page (/app/clips/$id)", () => {
   });
 });
 
-describe("Studio form capability gating", () => {
+// The full Studio form takes ~2.5 s to render in jsdom; parallel runs can double that.
+describe("Studio form capability gating", { timeout: 20_000 }, () => {
   it("greys out face tracking and falls back to center crop when the helper is missing", async () => {
     vi.spyOn(apiConfig, "get").mockResolvedValue(config({ face_tracking: false }));
     mockUseJobs.mockReturnValue(jobsContext());

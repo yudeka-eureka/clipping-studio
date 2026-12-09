@@ -66,6 +66,8 @@ pub struct AppState {
     pub runtime: Arc<PipelineRuntime>,
     pub http: reqwest::Client,
     pub capabilities: RwLock<Option<Capabilities>>,
+    /// Last installed-agent scan (Settings → Agen AI); `None` until the first scan.
+    pub agents: RwLock<Option<crate::agents::scanner::ScanReport>>,
 }
 
 impl AppState {
@@ -88,6 +90,7 @@ impl AppState {
             events,
             http,
             capabilities: RwLock::new(None),
+            agents: RwLock::new(None),
         }))
     }
 
@@ -97,6 +100,16 @@ impl AppState {
 
     pub fn cached_capabilities(&self) -> Option<Capabilities> {
         self.capabilities.read().ok().and_then(|c| c.clone())
+    }
+
+    pub fn cached_agents(&self) -> Option<crate::agents::scanner::ScanReport> {
+        self.agents.read().ok().and_then(|a| a.clone())
+    }
+
+    pub fn set_agents(&self, report: crate::agents::scanner::ScanReport) {
+        if let Ok(mut slot) = self.agents.write() {
+            *slot = Some(report);
+        }
     }
 
     pub fn set_capabilities(&self, caps: Capabilities) {

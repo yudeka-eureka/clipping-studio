@@ -3,11 +3,13 @@
 //! `run()` starts the Tauri app. The same binary started with `--mcp` runs the local MCP stdio
 //! server instead (see `mcp`), sharing the SQLite database in the app data dir.
 
+pub mod agents;
 pub mod commands;
 pub mod doctor;
 pub mod error;
 pub mod events;
 pub mod headless;
+pub mod mcp;
 pub mod models;
 pub mod pipeline;
 pub mod state;
@@ -56,6 +58,8 @@ pub fn run() {
                 Err(err) => log::warn!("job recovery failed: {err}"),
             }
             app.manage(state.clone());
+            // Analyses submitted by GUI agents through `--mcp` (another process) start rendering here.
+            pipeline::watch_mcp_submissions(state.clone());
 
             // Probe slow capabilities (facetrack sidecar start-up) off the UI thread.
             tauri::async_runtime::spawn(async move {
@@ -86,6 +90,11 @@ pub fn run() {
             commands::jobs::delete_clip,
             commands::jobs::export_clips,
             commands::jobs::open_job_folder,
+            commands::agents::list_agents,
+            commands::agents::connect_mcp,
+            commands::agents::disconnect_mcp,
+            commands::agents::get_prompt_pack,
+            commands::agents::submit_manual_analysis,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clipping Studio");

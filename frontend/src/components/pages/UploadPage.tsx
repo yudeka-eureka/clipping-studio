@@ -8,6 +8,7 @@ import { Slider } from "@/components/ui/slider";
 import { ApiError, apiConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { fileNameFromPath, isVideoPath, onDesktopFileDrop, pickVideoPath } from "@/lib/desktop";
+import { MCP_AGENT, desktopApi, usableAgents, type AgentScan } from "@/lib/desktop-api";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
 import { saveLastPreset, takePendingSource } from "@/lib/projects";
@@ -149,6 +150,9 @@ export function UploadPage() {
   // `null` until the config arrives; `false` greys out options this machine cannot run.
   const [faceTrackingAvailable, setFaceTrackingAvailable] = useState<boolean | null>(null);
   const [subtitlesSupported, setSubtitlesSupported] = useState(true);
+  // Desktop: installed agent that picks the clips ("" = the default from Settings).
+  const [agentScan, setAgentScan] = useState<AgentScan | null>(null);
+  const [agentChoice, setAgentChoice] = useState("");
   const [dragging, setDragging] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [viralityThreshold, setViralityThreshold] = useState(80);
@@ -246,6 +250,21 @@ export function UploadPage() {
       unsubscribe?.();
     };
   }, [desktop, t]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let mounted = true;
+    Promise.all([desktopApi.listAgents(false), desktopApi.getSettings()])
+      .then(([scan, settings]) => {
+        if (!mounted) return;
+        setAgentScan(scan);
+        setAgentChoice(settings.default_agent ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [desktop]);
 
   const chooseLocalFile = async () => {
     if (!desktop) {
@@ -358,6 +377,7 @@ export function UploadPage() {
         custom_dimensions: showCustomAr
           ? { width: customWidthPx, height: customHeightPx }
           : undefined,
+        ...(desktop && agentChoice ? { agent: agentChoice } : {}),
       };
       const job = await createJob({
         file: source === "file" && !desktop ? file : null,
@@ -1306,14 +1326,50 @@ export function UploadPage() {
               </div>
             </div>
             <div className="flex items-center gap-space-sm shrink-0">
-              <div className="text-right hidden md:block whitespace-nowrap">
-                <span className="font-label-sm text-label-sm text-outline block">
-                  {t.upload.estimatedCompute}
-                </span>
-                <span className="font-label-md text-label-md font-bold text-on-surface">
-                  {t.upload.pipelineName} ({activeAi.model})
-                </span>
-              </div>
+              {desktop ? (
+                <div className="flex flex-col items-end gap-0.5">
+                  <label
+                    htmlFor="studio-agent"
+                    className="font-label-sm text-label-sm text-outline whitespace-nowrap"
+                  >
+                    {t.desktop.agentLabel}
+                  </label>
+                  {agentScan &&
+                  usableAgents(agentScan).length === 0 &&
+                  agentChoice !== MCP_AGENT ? (
+                    <Link
+                      to="/app/settings"
+                      className="font-label-md text-label-md font-medium text-primary underline underline-offset-2 whitespace-nowrap"
+                    >
+                      {t.desktop.noAgent} · {t.desktop.manageAgents}
+                    </Link>
+                  ) : (
+                    <select
+                      id="studio-agent"
+                      value={agentChoice}
+                      onChange={(e) => setAgentChoice(e.target.value)}
+                      className="max-w-[220px] rounded-lg bg-surface-container-lowest px-2 py-1 font-label-md text-label-md text-on-surface ring-1 ring-outline-variant focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {!agentChoice && <option value="">{t.desktop.agentLabel}</option>}
+                      {usableAgents(agentScan).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                      <option value={MCP_AGENT}>{t.desktop.mcpAgentOption}</option>
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <div className="text-right hidden md:block whitespace-nowrap">
+                  <span className="font-label-sm text-label-sm text-outline block">
+                    {t.upload.estimatedCompute}
+                  </span>
+                  <span className="font-label-md text-label-md font-bold text-on-surface">
+                    {t.upload.pipelineName} ({activeAi.model})
+                  </span>
+                </div>
+              )}
               <div
                 className="flex items-stretch w-full sm:w-auto min-h-[44px] rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
                 role="group"

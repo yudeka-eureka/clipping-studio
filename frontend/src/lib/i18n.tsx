@@ -250,6 +250,81 @@ export interface Translations {
     openFolder: string;
     stop: string;
   };
+  desktop: {
+    pageTitle: string;
+    pageSubtitle: string;
+    agentsTitle: string;
+    agentsDesc: string;
+    rescan: string;
+    scanning: string;
+    lastScan: string;
+    statusReady: string;
+    statusReadyGui: string;
+    statusNeedsLogin: string;
+    statusGuiOnly: string;
+    statusNotInstalled: string;
+    setDefault: string;
+    isDefault: string;
+    model: string;
+    customModel: string;
+    customModelPlaceholder: string;
+    video: string;
+    transcriptOnly: string;
+    unverified: string;
+    unverifiedHint: string;
+    version: string;
+    mcpTitle: string;
+    mcpDesc: string;
+    connect: string;
+    disconnect: string;
+    connected: string;
+    notDetected: string;
+    connectedToast: string;
+    disconnectedToast: string;
+    mcpManual: string;
+    mcpAgentOption: string;
+    doctorTitle: string;
+    doctorDesc: string;
+    runDoctor: string;
+    checking: string;
+    checkOk: string;
+    checkWarning: string;
+    checkMissing: string;
+    checkError: string;
+    required: string;
+    optional: string;
+    disk: string;
+    dataDir: string;
+    secretBackend: string;
+    secretKeychain: string;
+    secretFile: string;
+    accountTitle: string;
+    accountDesc: string;
+    vpsUrl: string;
+    vpsUrlHint: string;
+    signedInAs: string;
+    notSignedIn: string;
+    processingTitle: string;
+    analysisMode: string;
+    analysisVideo: string;
+    analysisKeyframes: string;
+    whisperModel: string;
+    whisperLanguage: string;
+    aiTimeout: string;
+    maxJobs: string;
+    maxRenders: string;
+    restartHint: string;
+    advancedTitle: string;
+    promptPack: string;
+    promptPackDesc: string;
+    telemetry: string;
+    telemetryDesc: string;
+    saved: string;
+    loadFailed: string;
+    agentLabel: string;
+    noAgent: string;
+    manageAgents: string;
+  };
   upload: {
     faceNotInstalled: string;
     faceNotInstalledDesc: string;
@@ -896,6 +971,87 @@ const translations: Record<Locale, Translations> = {
       notFoundDesc: "Proyek ini mungkin sudah dihapus atau tautannya salah.",
       openFolder: "Buka Folder",
       stop: "Hentikan",
+    },
+    desktop: {
+      pageTitle: "Pengaturan",
+      pageSubtitle: "Agen AI, pemeriksaan sistem, dan akun untuk aplikasi desktop.",
+      agentsTitle: "Agen AI Terpasang",
+      agentsDesc:
+        "Clipping Studio memakai alat AI yang sudah Anda pasang dan masuki di komputer ini, jadi tidak perlu kunci API.",
+      rescan: "Pindai Ulang",
+      scanning: "Memindai…",
+      lastScan: "Dipindai {time}",
+      statusReady: "Siap",
+      statusReadyGui: "Siap lewat aplikasi",
+      statusNeedsLogin: "Perlu masuk",
+      statusGuiOnly: "Aplikasi terdeteksi",
+      statusNotInstalled: "Belum terpasang",
+      setDefault: "Jadikan Bawaan",
+      isDefault: "Bawaan",
+      model: "Model",
+      customModel: "Model lain",
+      customModelPlaceholder: "ID model, misalnya sonnet",
+      video: "Bisa menonton video",
+      transcriptOnly: "Transkrip + gambar diam",
+      unverified: "Belum diuji",
+      unverifiedHint:
+        "Dukungan agen ini dibuat dari dokumentasinya dan belum diuji dengan instalasi nyata.",
+      version: "Versi {v}",
+      mcpTitle: "Aplikasi AI via MCP",
+      mcpDesc:
+        "Untuk Claude Desktop, Antigravity, atau Codex Desktop: hubungkan sekali, lalu minta aplikasi itu menganalisis proyek yang menunggu.",
+      connect: "Hubungkan",
+      disconnect: "Putuskan",
+      connected: "Terhubung",
+      notDetected: "Tidak terdeteksi",
+      connectedToast: "{app} terhubung. Buka ulang {app} agar perubahannya terbaca.",
+      disconnectedToast: "{app} sudah diputus dari Clipping Studio.",
+      mcpManual: "Isi manual untuk aplikasi lain",
+      mcpAgentOption: "Aplikasi AI (via MCP)",
+      doctorTitle: "Pemeriksaan Sistem",
+      doctorDesc: "Program pendukung yang dibutuhkan untuk mengolah video di komputer ini.",
+      runDoctor: "Periksa Ulang",
+      checking: "Memeriksa…",
+      checkOk: "Siap",
+      checkWarning: "Perlu perhatian",
+      checkMissing: "Belum ada",
+      checkError: "Galat",
+      required: "Wajib",
+      optional: "Opsional",
+      disk: "Ruang kosong {free} GB dari {total} GB",
+      dataDir: "Folder data",
+      secretBackend: "Penyimpanan kredensial",
+      secretKeychain: "Keychain sistem operasi",
+      secretFile: "File terenkripsi (keychain sistem tidak tersedia)",
+      accountTitle: "Akun",
+      accountDesc:
+        "Anda bisa melihat-lihat tanpa masuk. Membuat, memproses ulang, dan memposting klip perlu masuk.",
+      vpsUrl: "Alamat server akun",
+      vpsUrlHint: "Biasanya sudah terisi. Ubah hanya jika tim Anda memakai server sendiri.",
+      signedInAs: "Masuk sebagai {name}",
+      notSignedIn: "Belum masuk",
+      processingTitle: "Pemrosesan",
+      analysisMode: "Bahan untuk AI",
+      analysisVideo: "Video + transkrip (lebih akurat untuk agen yang bisa menonton video)",
+      analysisKeyframes: "Transkrip + gambar diam (lebih cepat dan hemat)",
+      whisperModel: "Model transkripsi",
+      whisperLanguage: "Bahasa video",
+      aiTimeout: "Batas waktu AI (menit)",
+      maxJobs: "Proyek diproses bersamaan",
+      maxRenders: "Klip dirender bersamaan",
+      restartHint: "Berlaku setelah aplikasi dibuka ulang.",
+      advancedTitle: "Lanjutan",
+      promptPack: "Izinkan ekspor prompt manual",
+      promptPackDesc:
+        "Untuk menyalin prompt ke chat AI di web lalu menempel JSON hasilnya. Nonaktif secara bawaan karena alur otomatis lebih andal.",
+      telemetry: "Kirim statistik pemakaian anonim",
+      telemetryDesc:
+        "Hanya ID instalasi, versi aplikasi, sistem operasi, dan ID akun. Tanpa video, judul, transkrip, atau kunci.",
+      saved: "Tersimpan",
+      loadFailed: "Gagal memuat: {error}",
+      agentLabel: "Agen AI",
+      noAgent: "Belum ada agen AI yang siap",
+      manageAgents: "Atur Agen",
     },
     upload: {
       faceNotInstalled: "Belum terpasang",
@@ -1605,6 +1761,87 @@ const translations: Record<Locale, Translations> = {
       notFoundDesc: "It may have been deleted, or the link is wrong.",
       openFolder: "Open Folder",
       stop: "Stop",
+    },
+    desktop: {
+      pageTitle: "Settings",
+      pageSubtitle: "AI agents, system checks, and your account for the desktop app.",
+      agentsTitle: "Installed AI Agents",
+      agentsDesc:
+        "Clipping Studio uses the AI tools you already installed and signed in to on this computer, so no API key is needed.",
+      rescan: "Scan Again",
+      scanning: "Scanning…",
+      lastScan: "Scanned {time}",
+      statusReady: "Ready",
+      statusReadyGui: "Ready via app",
+      statusNeedsLogin: "Needs sign-in",
+      statusGuiOnly: "App detected",
+      statusNotInstalled: "Not installed",
+      setDefault: "Make Default",
+      isDefault: "Default",
+      model: "Model",
+      customModel: "Other model",
+      customModelPlaceholder: "Model ID, for example sonnet",
+      video: "Can watch video",
+      transcriptOnly: "Transcript + still frames",
+      unverified: "Not tested",
+      unverifiedHint:
+        "Support for this agent follows its documentation and has not been tested with a real install.",
+      version: "Version {v}",
+      mcpTitle: "AI Apps via MCP",
+      mcpDesc:
+        "For Claude Desktop, Antigravity, or Codex Desktop: connect once, then ask that app to analyze the waiting project.",
+      connect: "Connect",
+      disconnect: "Disconnect",
+      connected: "Connected",
+      notDetected: "Not detected",
+      connectedToast: "{app} connected. Restart {app} so it picks up the change.",
+      disconnectedToast: "{app} is disconnected from Clipping Studio.",
+      mcpManual: "Manual setup for other apps",
+      mcpAgentOption: "AI app (via MCP)",
+      doctorTitle: "System Check",
+      doctorDesc: "Helper programs this computer needs to process video.",
+      runDoctor: "Check Again",
+      checking: "Checking…",
+      checkOk: "Ready",
+      checkWarning: "Needs attention",
+      checkMissing: "Missing",
+      checkError: "Error",
+      required: "Required",
+      optional: "Optional",
+      disk: "{free} GB free of {total} GB",
+      dataDir: "Data folder",
+      secretBackend: "Credential storage",
+      secretKeychain: "Operating system keychain",
+      secretFile: "Encrypted file (system keychain unavailable)",
+      accountTitle: "Account",
+      accountDesc:
+        "You can look around without signing in. Creating, reprocessing, and posting clips need an account.",
+      vpsUrl: "Account server address",
+      vpsUrlHint: "Usually filled in already. Change it only if your team runs its own server.",
+      signedInAs: "Signed in as {name}",
+      notSignedIn: "Not signed in",
+      processingTitle: "Processing",
+      analysisMode: "What the AI receives",
+      analysisVideo: "Video + transcript (more accurate for agents that can watch video)",
+      analysisKeyframes: "Transcript + still frames (faster, uses less quota)",
+      whisperModel: "Transcription model",
+      whisperLanguage: "Video language",
+      aiTimeout: "AI time limit (minutes)",
+      maxJobs: "Projects processed at once",
+      maxRenders: "Clips rendered at once",
+      restartHint: "Takes effect after the app restarts.",
+      advancedTitle: "Advanced",
+      promptPack: "Allow manual prompt export",
+      promptPackDesc:
+        "Copy the prompt into a web AI chat and paste back the JSON it returns. Off by default because the automatic flow is more reliable.",
+      telemetry: "Send anonymous usage statistics",
+      telemetryDesc:
+        "Only an install ID, app version, operating system, and account ID. No videos, titles, transcripts, or keys.",
+      saved: "Saved",
+      loadFailed: "Could not load: {error}",
+      agentLabel: "AI agent",
+      noAgent: "No AI agent is ready yet",
+      manageAgents: "Manage Agents",
     },
     upload: {
       faceNotInstalled: "Not installed",
