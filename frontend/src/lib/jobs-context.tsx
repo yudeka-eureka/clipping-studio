@@ -7,8 +7,22 @@ import React, {
   useRef,
   type ReactNode,
 } from "react";
-import { apiJobs, getWsUrl, type Job, type Clip, type JobLog } from "./api";
+import { apiJobs, getWsUrl, type Clip, type CreateJobInput, type Job, type JobLog } from "./api";
 import { useAuth } from "./auth-context";
+import { listenDesktop } from "./desktop";
+import { loadLocalPins, saveLocalPins } from "./projects";
+import { isTauri } from "./runtime";
+
+/** Keep long-running projects from growing the in-memory log without bound. */
+const MAX_CLIENT_LOGS = 500;
+
+type ProgressEvent = {
+  job_id: string;
+  clip_id?: string | null;
+  progress?: number;
+  value?: number;
+  stage?: string | null;
+};
 
 interface JobsContextType {
   jobs: Job[];
@@ -18,7 +32,11 @@ interface JobsContextType {
   loading: boolean;
   wsConnected: boolean;
   refreshJobs: () => Promise<Job[]>;
-  createJob: (formData: FormData, headers?: Record<string, string>) => Promise<Job>;
+  createJob: (input: CreateJobInput) => Promise<Job>;
+  cancelJob: (jobId: string) => Promise<Job>;
+  /** Pinned project ids kept in this browser (web). Desktop pins live on `job.is_pinned`. */
+  localPins: ReadonlySet<string>;
+  setPinned: (jobId: string, pinned: boolean) => Promise<void>;
   retryJob: (jobId: string, headers?: Record<string, string>) => Promise<Job>;
   deleteJob: (jobId: string) => Promise<void>;
   rerenderJob: (
@@ -33,6 +51,7 @@ interface JobsContextType {
       intro_id?: string | null;
       outro_id?: string | null;
       target_clip_ids?: string[];
+      clip_ranges?: Record<string, { start: number; end: number }>;
     },
   ) => Promise<Job>;
   addClip: (
@@ -63,8 +82,64 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsFallbackPolling, setWsFallbackPolling] = useState(false);
+  const [localPins, setLocalPins] = useState<ReadonlySet<string>>(() => loadLocalPins());
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const desktop = isTauri();
+
+  const upsertJob = useCallback((updatedJob: Job) => {
+    setJobs((prev) => {
+      const idx = prev.findIndex((j) => j.id === updatedJob.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = updatedJob;
+        return next;
+      }
+      return [updatedJob, ...prev];
+    });
+  }, []);
+
+  const applyProgress = useCallback((data: ProgressEvent) => {
+    const progressVal =
+      typeof data.progress === "number"
+        ? data.progress
+        : typeof data.value === "number"
+          ? data.value
+          : undefined;
+    setJobs((prev) =>
+      prev.map((j) => {
+        if (j.id !== data.job_id) return j;
+        if (data.clip_id) {
+          const clips = j.clips.map((c) => {
+            if (c.id !== data.clip_id) return c;
+            return {
+              ...c,
+              progress: progressVal ?? c.progress,
+              ...(data.stage ? { stage: data.stage } : {}),
+            };
+          });
+          const avgProgress =
+            clips.length > 0
+              ? clips.reduce((acc, c) => acc + (c.progress || 0), 0) / clips.length
+              : j.progress;
+          return { ...j, clips, progress: avgProgress };
+        }
+        return { ...j, progress: progressVal ?? j.progress, stage: data.stage ?? j.stage };
+      }),
+    );
+  }, []);
+
+  const appendLog = useCallback((jobId: string, entry: JobLog) => {
+    setJobs((prev) =>
+      prev.map((j) =>
+        j.id === jobId ? { ...j, logs: [...(j.logs || []), entry].slice(-MAX_CLIENT_LOGS) } : j,
+      ),
+    );
+  }, []);
+
+  const removeJob = useCallback((jobId: string) => {
+    setJobs((prev) => prev.filter((j) => j.id !== jobId));
+  }, []);
 
   const refreshJobs = useCallback(async (): Promise<Job[]> => {
     try {
@@ -78,19 +153,17 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const hasActiveJobs = jobs.some(
-    (j) => j.status !== "done" && j.status !== "error",
-  );
+  const hasActiveJobs = jobs.some((j) => j.status !== "done" && j.status !== "error");
 
   useEffect(() => {
-    if (!hasActiveJobs || (wsConnected && !wsFallbackPolling)) return;
+    if (desktop || !hasActiveJobs || (wsConnected && !wsFallbackPolling)) return;
 
     const interval = setInterval(() => {
       refreshJobs();
     }, 3500);
 
     return () => clearInterval(interval);
-  }, [hasActiveJobs, wsConnected, wsFallbackPolling, refreshJobs]);
+  }, [desktop, hasActiveJobs, wsConnected, wsFallbackPolling, refreshJobs]);
 
   useEffect(() => {
     if (!wsFallbackPolling || typeof document === "undefined") return;
@@ -111,7 +184,35 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     // Allow standalone tests mounted outside AuthProvider.
   }
 
+  // Desktop: the Rust core pushes job events; no WebSocket or polling.
   useEffect(() => {
+    if (!desktop) return;
+    let disposed = false;
+    const unsubscribers: Array<() => void> = [];
+    const subscribe = <T,>(event: string, handler: (payload: T) => void) => {
+      listenDesktop<T>(event, handler)
+        .then((unsubscribe) => {
+          if (disposed) unsubscribe();
+          else unsubscribers.push(unsubscribe);
+        })
+        .catch(() => {});
+    };
+    subscribe<{ job: Job }>("job:updated", (p) => p?.job && upsertJob(p.job));
+    subscribe<ProgressEvent>("job:progress", (p) => p?.job_id && applyProgress(p));
+    subscribe<{ job_id: string; t?: number; line?: string }>("job:log", (p) => {
+      if (p?.job_id) appendLog(p.job_id, { t: p.t || Date.now() / 1000, line: p.line || "" });
+    });
+    subscribe<{ job_id: string }>("job:deleted", (p) => p?.job_id && removeJob(p.job_id));
+    setWsConnected(true);
+    void refreshJobs();
+    return () => {
+      disposed = true;
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [desktop, upsertJob, applyProgress, appendLog, removeJob, refreshJobs]);
+
+  useEffect(() => {
+    if (desktop) return;
     let unmounted = false;
     let pingInterval: ReturnType<typeof setInterval> | null = null;
     let wsEverOpened = false;
@@ -158,61 +259,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
             if (data.type === "snapshot" && Array.isArray(data.jobs)) {
               setJobs(data.jobs);
             } else if (data.type === "job" && data.job) {
-              const updatedJob: Job = data.job;
-              setJobs((prev) => {
-                const idx = prev.findIndex((j) => j.id === updatedJob.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = updatedJob;
-                  return next;
-                }
-                return [updatedJob, ...prev];
-              });
+              upsertJob(data.job as Job);
             } else if (data.type === "progress" && data.job_id) {
-              const progressVal =
-                typeof data.progress === "number"
-                  ? data.progress
-                  : typeof data.value === "number"
-                  ? data.value
-                  : undefined;
-              setJobs((prev) =>
-                prev.map((j) => {
-                  if (j.id !== data.job_id) return j;
-                  if (data.clip_id) {
-                    const clips = j.clips.map((c) => {
-                      if (c.id !== data.clip_id) return c;
-                      return {
-                        ...c,
-                        progress: progressVal ?? c.progress,
-                        stage: data.stage ?? c.stage,
-                      };
-                    });
-                    const avgProgress =
-                      clips.length > 0
-                        ? clips.reduce((acc, c) => acc + (c.progress || 0), 0) / clips.length
-                        : j.progress;
-                    return { ...j, clips, progress: avgProgress };
-                  }
-                  return {
-                    ...j,
-                    progress: progressVal ?? j.progress,
-                    stage: data.stage ?? j.stage,
-                  };
-                }),
-              );
+              applyProgress(data as ProgressEvent);
             } else if (data.type === "log" && data.job_id) {
-              const logEntry: JobLog = { t: data.t || Date.now() / 1000, line: data.line || "" };
-              setJobs((prev) =>
-                prev.map((j) => {
-                  if (j.id !== data.job_id) return j;
-                  return {
-                    ...j,
-                    logs: [...(j.logs || []), logEntry],
-                  };
-                }),
-              );
+              appendLog(data.job_id, { t: data.t || Date.now() / 1000, line: data.line || "" });
             } else if (data.type === "deleted" && data.job_id) {
-              setJobs((prev) => prev.filter((j) => j.id !== data.job_id));
+              removeJob(data.job_id);
             }
           } catch {
             // Ignore malformed WS payloads
@@ -247,13 +300,34 @@ export function JobsProvider({ children }: { children: ReactNode }) {
         wsRef.current = null;
       }
     };
-  }, [currentUserId, refreshJobs]);
+  }, [desktop, currentUserId, refreshJobs, upsertJob, applyProgress, appendLog, removeJob]);
 
-  const createJob = async (formData: FormData, headers?: Record<string, string>): Promise<Job> => {
-    const job = await apiJobs.create(formData, headers);
-    setJobs((prev) => [job, ...prev]);
+  const createJob = async (input: CreateJobInput): Promise<Job> => {
+    const job = await apiJobs.create(input);
+    upsertJob(job);
     setActiveJobId(job.id);
     return job;
+  };
+
+  const cancelJob = async (jobId: string): Promise<Job> => {
+    const job = await apiJobs.cancel(jobId);
+    upsertJob(job);
+    return job;
+  };
+
+  const setPinned = async (jobId: string, pinned: boolean): Promise<void> => {
+    const updated = await apiJobs.setPinned(jobId, pinned);
+    if (updated) {
+      upsertJob(updated);
+      return;
+    }
+    setLocalPins((prev) => {
+      const next = new Set(prev);
+      if (pinned) next.add(jobId);
+      else next.delete(jobId);
+      saveLocalPins(next);
+      return next;
+    });
   };
 
   const retryJob = async (jobId: string, headers?: Record<string, string>): Promise<Job> => {
@@ -344,6 +418,9 @@ export function JobsProvider({ children }: { children: ReactNode }) {
         wsConnected,
         refreshJobs,
         createJob,
+        cancelJob,
+        localPins,
+        setPinned,
         retryJob,
         deleteJob,
         rerenderJob,

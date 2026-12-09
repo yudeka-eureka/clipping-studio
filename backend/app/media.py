@@ -143,6 +143,29 @@ async def run_ffmpeg(args: list[str], duration: float, on_progress: ProgressCb |
         await on_progress(1.0)
 
 
+async def make_thumbnail(src: Path, dst: Path, duration: float, has_video: bool = True) -> bool:
+    """Sampul galeri proyek: satu frame 16:9 (480x270, cover) di sekitar detik ke-2.
+
+    Mengembalikan False (tanpa melempar) bila sumber tak punya gambar atau ffmpeg gagal,
+    karena sampul hanya pelengkap tampilan.
+    """
+    if not has_video:
+        return False
+    at = 2.0 if duration > 4 else max(0.0, duration / 2)
+    tmp = dst.with_name(dst.stem + ".part.png")
+    try:
+        await run_ffmpeg([
+            "-ss", f"{at:.2f}", "-i", str(src), "-frames:v", "1",
+            "-vf", "scale=480:270:force_original_aspect_ratio=increase,crop=480:270",
+            "-an", str(tmp),
+        ], 0, None, timeout=60)
+        tmp.replace(dst)
+        return True
+    except (FFmpegError, OSError):
+        tmp.unlink(missing_ok=True)
+        return False
+
+
 async def make_proxy(src: Path, dst: Path, duration: float, on_progress: ProgressCb) -> None:
     """Versi kecil (360p, 5fps, audio mono) supaya upload ke Gemini cepat dan hemat token."""
     await run_ffmpeg([

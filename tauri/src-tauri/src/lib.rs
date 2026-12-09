@@ -9,6 +9,7 @@ pub mod error;
 pub mod events;
 pub mod headless;
 pub mod models;
+pub mod pipeline;
 pub mod state;
 pub mod storage;
 pub mod sys;
@@ -46,6 +47,14 @@ pub fn run() {
             let state = AppState::new(data_dir, Arc::new(TauriEvents(app.handle().clone())))
                 .map_err(|e| Box::<dyn std::error::Error>::from(e.to_string()))?;
             log::info!("data dir: {}", state.paths.data_dir.display());
+            // Clips, thumbnails and branding are served straight from disk via the asset protocol.
+            // The static scope covers the default data dir; this also covers a custom one.
+            app.asset_protocol_scope().allow_directory(&state.paths.data_dir, true)?;
+            match pipeline::recover_interrupted(&state) {
+                Ok(0) => {}
+                Ok(n) => log::info!("{n} interrupted job(s) marked for retry"),
+                Err(err) => log::warn!("job recovery failed: {err}"),
+            }
             app.manage(state.clone());
 
             // Probe slow capabilities (facetrack sidecar start-up) off the UI thread.
@@ -60,6 +69,23 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::doctor,
+            commands::auth::auth_login,
+            commands::auth::auth_register,
+            commands::auth::auth_me,
+            commands::auth::auth_logout,
+            commands::jobs::list_jobs,
+            commands::jobs::get_job,
+            commands::jobs::create_job,
+            commands::jobs::retry_job,
+            commands::jobs::rerender_job,
+            commands::jobs::cancel_job,
+            commands::jobs::delete_job,
+            commands::jobs::set_job_pinned,
+            commands::jobs::add_clip,
+            commands::jobs::update_clip,
+            commands::jobs::delete_clip,
+            commands::jobs::export_clips,
+            commands::jobs::open_job_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clipping Studio");

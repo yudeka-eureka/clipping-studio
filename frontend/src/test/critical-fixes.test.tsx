@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { AppShell } from "@/components/layout/AppShell";
-import { ClipsPage } from "@/components/pages/ClipsPage";
+import { ProjectClipsDetailPage } from "@/components/pages/ProjectClipsDetailPage";
 import { LandingPage } from "@/components/pages/LandingPage";
 import { SettingsPage } from "@/components/pages/SettingsPage";
 import { UploadPage } from "@/components/pages/UploadPage";
@@ -18,6 +18,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
   createFileRoute: () => (opts: unknown) => opts,
   Outlet: () => <div data-testid="outlet" />,
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
+    select({ location: { pathname: "/app/clips" } }),
   Link: ({
     children,
     to,
@@ -108,6 +110,7 @@ describe("PR 1 critical fixes", () => {
       authModalMode: "signin",
       openAuthModal: vi.fn(),
       closeAuthModal: vi.fn(),
+      requireAuth: vi.fn(() => true),
       refreshUser: vi.fn(),
       updateDisplayName: vi.fn(),
       updatePhoto: vi.fn(),
@@ -194,7 +197,7 @@ describe("PR 1 critical fixes", () => {
     expect(screen.queryByText(/Terhubung ✓|Connected ✓/)).not.toBeInTheDocument();
   });
 
-  it("shows Failed status and recovery UI instead of Analyzing on failed job in ClipsPage", async () => {
+  it("shows Failed status and recovery UI instead of Analyzing on a failed project page", async () => {
     const failedJob: Job = {
       id: "20261204-080058-b5950c",
       name: "Demo Video",
@@ -212,17 +215,18 @@ describe("PR 1 critical fixes", () => {
     const retryJobSpy = vi.fn().mockResolvedValue({ ...failedJob, status: "queued", error: null });
     mockUseJobs.mockReturnValue({
       jobs: [failedJob],
-      activeJob: failedJob,
+      loading: false,
       setActiveJobId: vi.fn(),
       retryJob: retryJobSpy,
       rerenderJob: vi.fn(),
+      cancelJob: vi.fn(),
       updateClip: vi.fn(),
       publishClip: vi.fn(),
     });
 
     render(
       <I18nProvider>
-        <ClipsPage />
+        <ProjectClipsDetailPage jobId="20261204-080058-b5950c" />
       </I18nProvider>,
     );
 
@@ -309,7 +313,7 @@ describe("PR 1 critical fixes", () => {
     );
   });
 
-  it("opens global AuthModal once on unauthenticated /app without rendering a duplicate modal", () => {
+  it("lets guests browse /app without an auth wall or an auto-opened modal", async () => {
     const openAuthModal = vi.fn();
     mockUseAuth.mockReturnValue({
       user: null,
@@ -319,18 +323,36 @@ describe("PR 1 critical fixes", () => {
       authModalMode: "signin",
       openAuthModal,
       closeAuthModal: vi.fn(),
+      requireAuth: vi.fn(() => false),
     });
+    mockUseJobs.mockReturnValue({ jobs: [], setActiveJobId: vi.fn() });
+    vi.spyOn(apiJobs, "list").mockResolvedValue([]);
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static OPEN = 1;
+        close() {}
+        send() {}
+      },
+    );
 
     const AppLayout = (AppRoute as unknown as { component: () => ReactNode }).component;
-    const { rerender } = render(<AppLayout />);
+    render(
+      <I18nProvider>
+        <AppLayout />
+      </I18nProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-    expect(openAuthModal).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText("Autentikasi Diperlukan")).toBeInTheDocument();
+    expect(screen.getByTestId("outlet")).toBeInTheDocument();
+    expect(screen.queryByText("Autentikasi Diperlukan")).not.toBeInTheDocument();
+    expect(openAuthModal).not.toHaveBeenCalled();
 
-    // Simulating modal close (isAuthModalOpen stays false) must not re-open automatically
-    rerender(<AppLayout />);
-    expect(openAuthModal).toHaveBeenCalledTimes(1);
+    // The header offers sign-in instead of blocking the workspace.
+    fireEvent.click(screen.getAllByRole("button", { name: /^(Masuk|Sign In)$/ })[0]!);
+    expect(openAuthModal).toHaveBeenCalledWith("signin");
   });
 
   it("toggles mobile burger sidebar drawer open and closes on Escape", () => {

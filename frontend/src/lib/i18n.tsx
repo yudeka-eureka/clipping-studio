@@ -143,6 +143,11 @@ export interface Translations {
     appearance: string;
     switchLang: string;
     currentLang: string;
+    projects: string;
+    newProject: string;
+    settings: string;
+    back: string;
+    signIn: string;
   };
   sidebar: {
     studio: string;
@@ -159,8 +164,97 @@ export interface Translations {
     untitledVideo: string;
     openMenu: string;
     closeMenu: string;
+    projects: string;
+    newClip: string;
+    guestTitle: string;
+    guestDesc: string;
+  };
+  gallery: {
+    pageTitle: string;
+    pageSubtitle: string;
+    projectCount: string;
+    quickTitle: string;
+    quickSubtitle: string;
+    sourceLabel: string;
+    urlPlaceholder: string;
+    dropPrompt: string;
+    dropActive: string;
+    browse: string;
+    removeSource: string;
+    queryLabel: string;
+    queryPlaceholder: string;
+    goToStudio: string;
+    process: string;
+    processing: string;
+    processHint: string;
+    sourceRequired: string;
+    invalidUrl: string;
+    unsupportedFile: string;
+    processStarted: string;
+    libraryLabel: string;
+    searchPlaceholder: string;
+    searchLabel: string;
+    time: Record<"all" | "today" | "yesterday" | "week" | "month" | "older", string>;
+    status: Record<"all" | "ready" | "processing" | "failed" | "pinned", string>;
+    state: Record<"ready" | "processing" | "queued" | "failed", string>;
+    pinnedGroup: string;
+    sourceFilter: string;
+    sourceAll: string;
+    sourceUpload: string;
+    sourceUrl: string;
+    aspectFilter: string;
+    aspectAll: string;
+    agentFilter: string;
+    agentAll: string;
+    sortLabel: string;
+    sort: Record<"updated" | "newest" | "name" | "clips" | "score", string>;
+    viewGrid: string;
+    viewList: string;
+    clipCount: string;
+    clipCountOne: string;
+    topScore: string;
+    noClipsYet: string;
+    menuLabel: string;
+    openProject: string;
+    pin: string;
+    unpin: string;
+    retry: string;
+    downloadAll: string;
+    openFolder: string;
+    stop: string;
+    delete: string;
+    deleteTitle: string;
+    deleteDesc: string;
+    deleteConfirm: string;
+    deleted: string;
+    retryStarted: string;
+    stopped: string;
+    exportDone: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    emptySteps: [string, string, string];
+    checkAgents: string;
+    openStudio: string;
+    filteredTitle: string;
+    filteredTitleNoQuery: string;
+    filteredDesc: string;
+    clearFilters: string;
+    loading: string;
+    untitled: string;
+    progressLabel: string;
+  };
+  project: {
+    backToProjects: string;
+    notFoundTitle: string;
+    notFoundDesc: string;
+    openFolder: string;
+    stop: string;
   };
   upload: {
+    faceNotInstalled: string;
+    faceNotInstalledDesc: string;
+    openDoctor: string;
+    readyToProcess: string;
     pipelineConfig: string;
     newProject: string;
     pageTitle: string;
@@ -664,6 +758,11 @@ const translations: Record<Locale, Translations> = {
       appearance: "Tampilan",
       switchLang: "Ganti ke Bahasa Inggris (Switch to English)",
       currentLang: "ID",
+      projects: "Proyek",
+      newProject: "Proyek Baru",
+      settings: "Pengaturan",
+      back: "Kembali",
+      signIn: "Masuk",
     },
     sidebar: {
       studio: "Studio",
@@ -680,8 +779,130 @@ const translations: Record<Locale, Translations> = {
       untitledVideo: "Video Tanpa Judul",
       openMenu: "Buka menu navigasi",
       closeMenu: "Tutup menu navigasi",
+      projects: "Proyek",
+      newClip: "Klip Baru",
+      guestTitle: "Mode tamu",
+      guestDesc: "Masuk untuk mulai membuat klip.",
+    },
+    gallery: {
+      pageTitle: "Proyek",
+      pageSubtitle:
+        "Semua video yang pernah Anda proses. Buka satu proyek untuk meninjau, merapikan, dan mengunduh klipnya.",
+      projectCount: "{count} proyek",
+      quickTitle: "Proyek Baru",
+      quickSubtitle:
+        "Taruh video atau tempel link, tulis arahan untuk AI, lalu proses dengan preset terakhir Anda.",
+      sourceLabel: "Video sumber",
+      urlPlaceholder: "Tempel link video (YouTube, TikTok, Google Drive)…",
+      dropPrompt: "atau tarik file MP4, MOV, MKV, atau WebM ke kotak ini",
+      dropActive: "Lepaskan untuk memakai video ini",
+      browse: "Pilih File",
+      removeSource: "Hapus pilihan video",
+      queryLabel: "Arahan untuk AI (opsional)",
+      queryPlaceholder:
+        "Contoh: cari 5 hook founder yang energik, di bawah 45 detik, dengan pelajaran yang jelas",
+      goToStudio: "Buka di Studio",
+      process: "Proses",
+      processing: "Memulai…",
+      processHint: "Preset terakhir: {preset}",
+      sourceRequired: "Pilih file video atau tempel link dulu.",
+      invalidUrl: "Link tidak valid. Gunakan alamat yang diawali http:// atau https://.",
+      unsupportedFile: "Format {ext} tidak didukung. Pakai MP4, MOV, M4V, MKV, atau WebM.",
+      processStarted: "Proyek dibuat. AI mulai menganalisis video.",
+      libraryLabel: "Pustaka proyek",
+      searchPlaceholder: "Cari judul, link, ringkasan, atau judul klip…",
+      searchLabel: "Cari proyek",
+      time: {
+        all: "Semua Waktu",
+        today: "Hari Ini",
+        yesterday: "Kemarin",
+        week: "Minggu Ini",
+        month: "Bulan Ini",
+        older: "Lebih Lama",
+      },
+      status: {
+        all: "Semua",
+        ready: "Siap",
+        processing: "Diproses",
+        failed: "Gagal",
+        pinned: "Disematkan",
+      },
+      state: {
+        ready: "Siap",
+        processing: "Diproses",
+        queued: "Antre",
+        failed: "Gagal",
+      },
+      pinnedGroup: "Disematkan",
+      sourceFilter: "Sumber",
+      sourceAll: "Semua Sumber",
+      sourceUpload: "File Lokal",
+      sourceUrl: "Link",
+      aspectFilter: "Rasio",
+      aspectAll: "Semua Rasio",
+      agentFilter: "Agen AI",
+      agentAll: "Semua Agen",
+      sortLabel: "Urutkan",
+      sort: {
+        updated: "Terakhir Diubah",
+        newest: "Terbaru Dibuat",
+        name: "Nama (A–Z)",
+        clips: "Klip Terbanyak",
+        score: "Skor Tertinggi",
+      },
+      viewGrid: "Tampilan kisi",
+      viewList: "Tampilan daftar",
+      clipCount: "{count} klip",
+      clipCountOne: "{count} klip",
+      topScore: "Top {score}",
+      noClipsYet: "Belum ada klip",
+      menuLabel: "Opsi proyek {name}",
+      openProject: "Buka Proyek",
+      pin: "Sematkan",
+      unpin: "Lepas Sematan",
+      retry: "Coba Lagi",
+      downloadAll: "Unduh Semua Klip",
+      openFolder: "Buka Folder",
+      stop: "Hentikan Proses",
+      delete: "Hapus Proyek",
+      deleteTitle: "Hapus proyek “{name}”?",
+      deleteDesc:
+        "Video sumber, semua klip, dan log proyek ini ikut terhapus dan tidak bisa dikembalikan.",
+      deleteConfirm: "Hapus Proyek",
+      deleted: "Proyek dihapus.",
+      retryStarted: "Proyek dilanjutkan dari tahap terakhir.",
+      stopped: "Proses dihentikan.",
+      exportDone: "File ZIP klip tersimpan.",
+      emptyTitle: "Belum ada proyek",
+      emptyDesc: "Mulai dari kotak Proyek Baru di atas. Begini alurnya:",
+      emptySteps: [
+        "Taruh video panjang atau tempel link-nya.",
+        "AI menandai momen yang layak dijadikan klip, lalu merender versi vertikalnya.",
+        "Tinjau, rapikan titik potong, lalu unduh atau jadwalkan posting.",
+      ],
+      checkAgents: "Cek Agen AI",
+      openStudio: "Buka Studio Lengkap",
+      filteredTitle: "Tidak ada proyek yang cocok dengan “{query}”",
+      filteredTitleNoQuery: "Tidak ada proyek yang cocok dengan filter ini",
+      filteredDesc: "Coba kata lain atau hapus filter yang aktif.",
+      clearFilters: "Hapus Filter",
+      loading: "Memuat proyek…",
+      untitled: "Video Tanpa Judul",
+      progressLabel: "{pct}% selesai",
+    },
+    project: {
+      backToProjects: "Semua Proyek",
+      notFoundTitle: "Proyek tidak ditemukan",
+      notFoundDesc: "Proyek ini mungkin sudah dihapus atau tautannya salah.",
+      openFolder: "Buka Folder",
+      stop: "Hentikan",
     },
     upload: {
+      faceNotInstalled: "Belum terpasang",
+      faceNotInstalledDesc:
+        "Pelacak wajah belum terpasang di perangkat ini, jadi video dipotong di tengah.",
+      openDoctor: "Cek di Pengaturan",
+      readyToProcess: "Siap diproses",
       pipelineConfig: "Konfigurasi Pipeline",
       newProject: "Proyek Baru",
       pageTitle: "Unggah & Pengaturan Sumber Video",
@@ -1247,6 +1468,11 @@ const translations: Record<Locale, Translations> = {
       appearance: "Appearance",
       switchLang: "Ubah ke Bahasa Indonesia (Switch to Indonesian)",
       currentLang: "EN",
+      projects: "Projects",
+      newProject: "New Project",
+      settings: "Settings",
+      back: "Back",
+      signIn: "Sign In",
     },
     sidebar: {
       studio: "Studio",
@@ -1263,8 +1489,129 @@ const translations: Record<Locale, Translations> = {
       untitledVideo: "Untitled Video",
       openMenu: "Open navigation menu",
       closeMenu: "Close navigation menu",
+      projects: "Projects",
+      newClip: "New Clip",
+      guestTitle: "Guest mode",
+      guestDesc: "Sign in to start creating clips.",
+    },
+    gallery: {
+      pageTitle: "Projects",
+      pageSubtitle:
+        "Every video you've processed. Open a project to review, trim, and download its clips.",
+      projectCount: "{count} projects",
+      quickTitle: "New Project",
+      quickSubtitle:
+        "Drop a video or paste a link, tell the AI what to look for, then process with your last preset.",
+      sourceLabel: "Source video",
+      urlPlaceholder: "Paste a video link (YouTube, TikTok, Google Drive)…",
+      dropPrompt: "or drag an MP4, MOV, MKV, or WebM file onto this box",
+      dropActive: "Drop to use this video",
+      browse: "Choose File",
+      removeSource: "Remove selected video",
+      queryLabel: "Instructions for the AI (optional)",
+      queryPlaceholder: "e.g. Find 5 energetic founder hooks under 45s with clear takeaways",
+      goToStudio: "Open in Studio",
+      process: "Process",
+      processing: "Starting…",
+      processHint: "Last preset: {preset}",
+      sourceRequired: "Choose a video file or paste a link first.",
+      invalidUrl: "That link isn't valid. Use an address that starts with http:// or https://.",
+      unsupportedFile: "{ext} isn't supported. Use MP4, MOV, M4V, MKV, or WebM.",
+      processStarted: "Project created. The AI is analyzing the video.",
+      libraryLabel: "Project library",
+      searchPlaceholder: "Search titles, links, summaries, or clip titles…",
+      searchLabel: "Search projects",
+      time: {
+        all: "All Time",
+        today: "Today",
+        yesterday: "Yesterday",
+        week: "This Week",
+        month: "This Month",
+        older: "Older",
+      },
+      status: {
+        all: "All",
+        ready: "Ready",
+        processing: "Processing",
+        failed: "Failed",
+        pinned: "Pinned",
+      },
+      state: {
+        ready: "Ready",
+        processing: "Processing",
+        queued: "Queued",
+        failed: "Failed",
+      },
+      pinnedGroup: "Pinned",
+      sourceFilter: "Source",
+      sourceAll: "All Sources",
+      sourceUpload: "Local File",
+      sourceUrl: "Link",
+      aspectFilter: "Aspect",
+      aspectAll: "All Aspects",
+      agentFilter: "AI Agent",
+      agentAll: "All Agents",
+      sortLabel: "Sort",
+      sort: {
+        updated: "Recently Updated",
+        newest: "Newest",
+        name: "Name (A–Z)",
+        clips: "Most Clips",
+        score: "Highest Score",
+      },
+      viewGrid: "Grid view",
+      viewList: "List view",
+      clipCount: "{count} clips",
+      clipCountOne: "{count} clip",
+      topScore: "Top {score}",
+      noClipsYet: "No clips yet",
+      menuLabel: "Options for {name}",
+      openProject: "Go to Project",
+      pin: "Pin",
+      unpin: "Unpin",
+      retry: "Retry",
+      downloadAll: "Download All Clips",
+      openFolder: "Open Folder",
+      stop: "Stop Processing",
+      delete: "Delete Project",
+      deleteTitle: "Delete “{name}”?",
+      deleteDesc:
+        "The source video, all clips, and this project's logs are deleted and can't be restored.",
+      deleteConfirm: "Delete Project",
+      deleted: "Project deleted.",
+      retryStarted: "Resuming from the last finished stage.",
+      stopped: "Processing stopped.",
+      exportDone: "Clip ZIP saved.",
+      emptyTitle: "No projects yet",
+      emptyDesc: "Start from the New Project box above. Here's how it works:",
+      emptySteps: [
+        "Drop a long video or paste its link.",
+        "The AI flags clip-worthy moments, then renders vertical versions.",
+        "Review, fine-tune the cut points, then download or schedule posts.",
+      ],
+      checkAgents: "Check AI Agents",
+      openStudio: "Open Full Studio",
+      filteredTitle: "No projects match “{query}”",
+      filteredTitleNoQuery: "No projects match these filters",
+      filteredDesc: "Try another search or clear the active filters.",
+      clearFilters: "Clear Filters",
+      loading: "Loading projects…",
+      untitled: "Untitled Video",
+      progressLabel: "{pct}% done",
+    },
+    project: {
+      backToProjects: "All Projects",
+      notFoundTitle: "Project not found",
+      notFoundDesc: "It may have been deleted, or the link is wrong.",
+      openFolder: "Open Folder",
+      stop: "Stop",
     },
     upload: {
+      faceNotInstalled: "Not installed",
+      faceNotInstalledDesc:
+        "The face tracker isn't installed on this device, so videos are center-cropped.",
+      openDoctor: "Check in Settings",
+      readyToProcess: "Ready to process",
       pipelineConfig: "Pipeline Config",
       newProject: "New Project",
       pageTitle: "Upload & Source Video Setup",

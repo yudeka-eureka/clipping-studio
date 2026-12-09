@@ -742,6 +742,11 @@ async def create_job(
     return store.public_job(job)
 
 
+class ClipRangeIn(BaseModel):
+    start: float
+    end: float
+
+
 class RerenderIn(BaseModel):
     aspect: str
     layout: str
@@ -752,6 +757,10 @@ class RerenderIn(BaseModel):
     intro_id: str | None = None
     outro_id: str | None = None
     channels: list[str] | None = None
+    # Hanya klip ini yang dirender ulang (semua klip bila kosong).
+    target_clip_ids: list[str] | None = None
+    # Titik potong baru, diterapkan bersamaan agar trim + ganti format cukup sekali render.
+    clip_ranges: dict[str, ClipRangeIn] | None = None
 
 
 @app.post("/api/jobs/{job_id}/retry")
@@ -804,6 +813,15 @@ async def rerender_all(job_id: str, body: RerenderIn):
         raise HTTPException(400, "Opsi tidak valid.")
     if any(c["status"] in ("queued", "rendering") for c in job["clips"]):
         raise HTTPException(409, "Tunggu sampai semua klip selesai dirender.")
+    targets = [c for c in job["clips"] if not body.target_clip_ids or c["id"] in body.target_clip_ids]
+    if not targets:
+        raise HTTPException(400, "Tidak ada klip untuk dirender.")
+    ranges = {c["id"]: body.clip_ranges[c["id"]] for c in targets if c["id"] in (body.clip_ranges or {})}
+    for rng in ranges.values():  # Validasi semua dulu agar galat tidak meninggalkan perubahan separuh.
+        _check_range(job, ClipIn(start=rng.start, end=rng.end))
+    for clip in targets:
+        if rng := ranges.get(clip["id"]):
+            clip.update(start=round(rng.start, 2), end=round(rng.end, 2))
     job["options"].update(aspect=body.aspect, layout=body.layout, subtitles=body.subtitles,
                           remove_silence=body.remove_silence, show_title=body.show_title,
                           logo_id=body.logo_id, intro_id=body.intro_id, outro_id=body.outro_id)
@@ -811,12 +829,12 @@ async def rerender_all(job_id: str, body: RerenderIn):
         job["options"]["channels"] = body.channels[:20]
     job["status"] = "rendering"
     job["stage"] = "Menunggu antrean..."
-    for clip in job["clips"]:
+    for clip in targets:
         clip.update(status="queued", stage="Menunggu antrean...", progress=0.0, error=None)
     await store.publish(job)
-    for clip in job["clips"]:
+    for clip in targets:
         spawn(pipeline.render(job, clip))
-    return job
+    return store.public_job(job)
 
 
 @app.delete("/api/jobs/{job_id}")

@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
@@ -6,8 +6,12 @@ import { Dropdown } from "@/components/studio/Dropdown";
 import { Toggle } from "@/components/studio/Toggle";
 import { Slider } from "@/components/ui/slider";
 import { ApiError, apiConfig } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { fileNameFromPath, isVideoPath, onDesktopFileDrop, pickVideoPath } from "@/lib/desktop";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
+import { saveLastPreset, takePendingSource } from "@/lib/projects";
+import { isTauri } from "@/lib/runtime";
 import { buildSelectedAiHeaders, loadSelectedAiConfig, saveSelectedAiConfig } from "@/lib/settings";
 
 type CaptionStyleId = "hormozi" | "clean" | "cyber" | "karaoke";
@@ -133,11 +137,18 @@ function getClosestAspect(width: number, height: number): string {
 export function UploadPage() {
   const navigate = useNavigate();
   const { createJob, setActiveJobId } = useJobs();
+  const { requireAuth } = useAuth();
   const { t } = useI18n();
+  const desktop = isTauri();
   const fileInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<"file" | "url">("file");
   const [file, setFile] = useState<File | null>(null);
+  /** Desktop: the picked video is referenced by path, never read into the webview. */
+  const [localPath, setLocalPath] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState("");
+  // `null` until the config arrives; `false` greys out options this machine cannot run.
+  const [faceTrackingAvailable, setFaceTrackingAvailable] = useState<boolean | null>(null);
+  const [subtitlesSupported, setSubtitlesSupported] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [viralityThreshold, setViralityThreshold] = useState(80);
@@ -187,12 +198,80 @@ export function UploadPage() {
     return loadSelectedAiConfig() ?? { provider: "gemini", model: "gemini-3.8-flash" };
   });
 
+  // Source + instructions handed over from the gallery's quick-create box.
+  useEffect(() => {
+    const pending = takePendingSource();
+    if (!pending) return;
+    if (pending.file) {
+      setFile(pending.file);
+      setSource("file");
+    } else if (pending.path) {
+      setLocalPath(pending.path);
+      setSource("file");
+    } else if (pending.url) {
+      setUrlInput(pending.url);
+      setSource("url");
+    }
+    if (pending.instructions) setInstructions(pending.instructions.slice(0, MAX_INSTRUCTIONS));
+  }, []);
+
+  // Desktop: OS drag-and-drop arrives as a window event with file paths.
+  useEffect(() => {
+    if (!desktop) return;
+    let unsubscribe: (() => void) | undefined;
+    let disposed = false;
+    onDesktopFileDrop({
+      onHover: setDragging,
+      onDrop: (paths) => {
+        const picked = paths.find(isVideoPath) ?? paths[0];
+        if (!picked) return;
+        setSource("file");
+        if (isVideoPath(picked)) {
+          setLocalPath(picked);
+          setSourceError(null);
+        } else {
+          setSourceError(
+            t.upload.toastUnsupportedExt.replace("{ext}", picked.split(".").pop() || "?"),
+          );
+        }
+      },
+    })
+      .then((un) => {
+        if (disposed) un();
+        else unsubscribe = un;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [desktop, t]);
+
+  const chooseLocalFile = async () => {
+    if (!desktop) {
+      fileInput.current?.click();
+      return;
+    }
+    const picked = await pickVideoPath(t.upload.browseFiles).catch(() => null);
+    if (picked) {
+      setLocalPath(picked);
+      setSourceError(null);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
     apiConfig
       .get()
       .then((cfg) => {
         if (!mounted) return;
+        if (cfg.face_tracking === false) {
+          setFaceTrackingAvailable(false);
+          setLayoutMode("crop");
+        } else {
+          setFaceTrackingAvailable(true);
+        }
+        setSubtitlesSupported(cfg.subtitles_supported !== false);
         const prov = cfg.provider || "gemini";
         const model = cfg.model || cfg.providers?.[prov]?.model || "gemini-3.8-flash";
         setActiveAi({ provider: prov, model });
@@ -225,14 +304,15 @@ export function UploadPage() {
 
     setSourceError(null);
     if (source === "file") {
-      if (!file) {
+      const pickedName = desktop ? localPath : file?.name;
+      if (!pickedName) {
         setSourceError(t.upload.toastSelectFile);
         toast.error(t.upload.toastSelectFile);
-        fileInput.current?.click();
+        void chooseLocalFile();
         return;
       }
-      const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
-      if (![".mp4", ".mov", ".mkv", ".webm"].includes(ext)) {
+      const ext = pickedName.substring(pickedName.lastIndexOf(".")).toLowerCase();
+      if (![".mp4", ".mov", ".m4v", ".mkv", ".webm"].includes(ext)) {
         const msg = t.upload.toastUnsupportedExt.replace("{ext}", ext || "?");
         setSourceError(msg);
         toast.error(msg);
@@ -257,15 +337,11 @@ export function UploadPage() {
       }
     }
 
+    // Browse-first: signed-out users sign in, then this submission continues.
+    if (!requireAuth(() => void startProcessingRef.current())) return;
+
     setProcessState("running");
     try {
-      const formData = new FormData();
-      if (source === "file" && file) {
-        formData.append("file", file);
-      } else {
-        formData.append("url", urlInput.trim());
-      }
-
       const finalAspect = showCustomAr ? getClosestAspect(customWidthPx, customHeightPx) : ratio;
 
       const options = {
@@ -273,8 +349,8 @@ export function UploadPage() {
         min_len: durationRange[0],
         max_len: durationRange[1],
         aspect: finalAspect,
-        layout: layoutMode,
-        subtitles: true,
+        layout: layoutMode === "face" && faceTrackingAvailable === false ? "crop" : layoutMode,
+        subtitles: subtitlesSupported,
         remove_silence: silenceTrim,
         show_title: true,
         instructions: instructions.trim(),
@@ -283,11 +359,23 @@ export function UploadPage() {
           ? { width: customWidthPx, height: customHeightPx }
           : undefined,
       };
-      formData.append("options", JSON.stringify(options));
-
-      const aiHeaders = buildSelectedAiHeaders(activeAi);
-
-      const job = await createJob(formData, aiHeaders);
+      const job = await createJob({
+        file: source === "file" && !desktop ? file : null,
+        path: source === "file" && desktop ? localPath : null,
+        url: source === "url" ? urlInput.trim() : null,
+        options,
+        ...(desktop ? {} : { headers: buildSelectedAiHeaders(activeAi) }),
+      });
+      saveLastPreset({
+        num_clips: options.num_clips,
+        min_len: options.min_len,
+        max_len: options.max_len,
+        aspect: options.aspect,
+        layout: options.layout,
+        subtitles: options.subtitles,
+        remove_silence: options.remove_silence,
+        show_title: options.show_title,
+      });
       setActiveJobId(job.id);
       if (cooldownDuration > 0) {
         storeCooldownSeconds(cooldownDuration);
@@ -298,7 +386,7 @@ export function UploadPage() {
         description: t.upload.toastUploadDesc.replace("{id}", job.id.slice(-6)),
       });
       setTimeout(() => {
-        navigate({ to: "/app/clips" });
+        navigate({ to: "/app/clips/$id", params: { id: job.id } });
       }, 700);
     } catch (err: unknown) {
       setProcessState("idle");
@@ -315,8 +403,18 @@ export function UploadPage() {
     }
   };
 
+  const startProcessingRef = useRef(startProcessing);
+  startProcessingRef.current = startProcessing;
+
+  const pickedName = desktop
+    ? localPath
+      ? fileNameFromPath(localPath)
+      : null
+    : (file?.name ?? null);
+
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    if (desktop) return;
     setDragging(false);
     const dropped = e.dataTransfer.files?.[0];
     if (dropped) {
@@ -362,7 +460,7 @@ export function UploadPage() {
                 </span>
                 <span className="text-outline-variant font-label-sm text-label-sm">•</span>
                 <span className="text-on-surface-variant font-label-sm text-label-sm truncate max-w-[220px] sm:max-w-none">
-                  {file ? file.name : t.upload.newProject}
+                  {pickedName ?? t.upload.newProject}
                 </span>
               </div>
               <h1 className="font-headline-sm sm:font-headline-lg text-headline-sm sm:text-headline-lg font-normal text-on-surface tracking-tight">
@@ -421,15 +519,16 @@ export function UploadPage() {
                     id="dropzone-area"
                     role="button"
                     tabIndex={0}
-                    onClick={() => fileInput.current?.click()}
+                    onClick={() => void chooseLocalFile()}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") fileInput.current?.click();
+                      if (e.key === "Enter" || e.key === " ") void chooseLocalFile();
                     }}
                     onDragOver={(e) => {
+                      if (desktop) return;
                       e.preventDefault();
                       setDragging(true);
                     }}
-                    onDragLeave={() => setDragging(false)}
+                    onDragLeave={() => !desktop && setDragging(false)}
                     onDrop={onDrop}
                     style={{
                       backgroundImage:
@@ -455,6 +554,7 @@ export function UploadPage() {
                     </svg>
                     <input
                       ref={fileInput}
+                      disabled={desktop}
                       type="file"
                       accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.mov,.mkv,.mp4,.webm"
                       className="sr-only"
@@ -466,15 +566,16 @@ export function UploadPage() {
                     <div className="relative z-10 flex flex-col items-center">
                       <div className="w-16 h-16 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed mb-space-sm group-hover:scale-110 transition-transform shadow-xs">
                         <span className="material-symbols-outlined text-[32px]">
-                          {file ? "movie" : "cloud_upload"}
+                          {pickedName ? "movie" : "cloud_upload"}
                         </span>
                       </div>
-                      <h3 className="font-title-md text-title-md font-medium text-on-surface">
-                        {file ? file.name : t.upload.dropPrompt}
+                      <h3 className="font-title-md text-title-md font-medium text-on-surface break-all">
+                        {pickedName ?? t.upload.dropPrompt}
                       </h3>
-                      {file && (
+                      {pickedName && (
                         <p className="font-label-md text-label-md text-primary mt-1">
-                          {formatSize(file.size)} • {t.upload.readyToIngest}
+                          {file && !desktop ? `${formatSize(file.size)} • ` : ""}
+                          {t.upload.readyToIngest}
                         </p>
                       )}
                       <p className="font-body-md text-body-md text-on-surface-variant mt-1 max-w-sm">
@@ -737,27 +838,54 @@ export function UploadPage() {
                       </label>
                       <div className="grid grid-cols-1 gap-2">
                         <label
-                          className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${layoutMode === "face" ? "bg-surface-container-high ring-1 ring-primary" : "bg-surface-container hover:bg-surface-container-high"}`}
-                          onClick={() => setLayoutMode("face")}
+                          data-testid="layout-face-option"
+                          aria-disabled={faceTrackingAvailable === false}
+                          className={`flex items-center justify-between p-3 rounded-lg transition-colors ${
+                            faceTrackingAvailable === false
+                              ? "bg-surface-container opacity-60 cursor-not-allowed"
+                              : layoutMode === "face"
+                                ? "bg-surface-container-high ring-1 ring-primary cursor-pointer"
+                                : "bg-surface-container hover:bg-surface-container-high cursor-pointer"
+                          }`}
+                          onClick={() => faceTrackingAvailable !== false && setLayoutMode("face")}
                         >
                           <div className="flex items-center gap-3">
                             <input
                               checked={layoutMode === "face"}
                               onChange={() => setLayoutMode("face")}
-                              className="accent-primary w-4 h-4 cursor-pointer"
+                              disabled={faceTrackingAvailable === false}
+                              className="accent-primary w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                               name="speaker-tracking"
                               type="radio"
                             />
                             <div className="flex flex-col">
-                              <span className="font-label-md text-label-md font-semibold text-on-surface">
+                              <span className="flex flex-wrap items-center gap-1.5 font-label-md text-label-md font-semibold text-on-surface">
                                 {t.upload.smartFaceTracking}
+                                {faceTrackingAvailable === false && (
+                                  <span className="rounded-full bg-surface-container-highest px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                                    {t.upload.faceNotInstalled}
+                                  </span>
+                                )}
                               </span>
                               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                                {t.upload.smartFaceDesc}
+                                {faceTrackingAvailable === false
+                                  ? t.upload.faceNotInstalledDesc
+                                  : t.upload.smartFaceDesc}
                               </span>
+                              {faceTrackingAvailable === false && (
+                                <Link
+                                  to="/app/settings"
+                                  className="mt-1 w-fit text-label-sm font-medium text-primary underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t.upload.openDoctor}
+                                </Link>
+                              )}
                             </div>
                           </div>
-                          <span className="material-symbols-outlined text-primary text-[20px]">
+                          <span
+                            className={`material-symbols-outlined text-[20px] ${faceTrackingAvailable === false ? "text-outline" : "text-primary"}`}
+                          >
                             person_pin_circle
                           </span>
                         </label>
@@ -1171,9 +1299,9 @@ export function UploadPage() {
                 </h4>
                 <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
                   {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
-                  {t.upload.facialTrackingOn} • {t.upload.durationLabel}: {durationRange[0]}s -{" "}
-                  {durationRange[1]}s • {targetClips}{" "}
-                  {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
+                  {layoutMode === "face" ? t.upload.facialTrackingOn : t.upload.centerCrop} •{" "}
+                  {t.upload.durationLabel}: {durationRange[0]}s - {durationRange[1]}s •{" "}
+                  {targetClips} {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
                 </p>
               </div>
             </div>

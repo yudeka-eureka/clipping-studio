@@ -654,8 +654,22 @@ async def prepare_source(job: dict, upload_path: Path | None, url: str | None) -
     job.update(source=src.name, meta=meta)
     await store.log(job, f"Video: {meta['width']}x{meta['height']}, {meta['duration']:.0f} detik"
                          + ("" if meta["has_audio"] else " (tanpa audio)"))
+    await ensure_thumbnail(job, src, meta)
     await store.publish(job)
     return src, meta
+
+
+THUMBNAIL_NAME = "thumbnail.png"
+
+
+async def ensure_thumbnail(job: dict, src: Path, meta: dict) -> None:
+    """Buat sampul galeri sekali per proyek; kegagalan tidak menghentikan pipeline."""
+    dst = store.dir(job["id"]) / THUMBNAIL_NAME
+    if job.get("thumbnail") and dst.exists():
+        return
+    if dst.exists() or await media.make_thumbnail(src, dst, float(meta.get("duration") or 0),
+                                                  bool(meta.get("width"))):
+        job["thumbnail"] = THUMBNAIL_NAME
 
 
 async def record_usage(job: dict, usage: dict) -> None:
@@ -770,6 +784,9 @@ async def run(
                         prepare_source(job, upload_path, url),
                         timeout=stage_timeout,
                     )
+                elif not job.get("thumbnail"):
+                    # Proyek lama (dibuat sebelum ada sampul) mendapat sampul saat dilanjutkan.
+                    await ensure_thumbnail(job, src, meta)
 
                 # Sumber sudah siap: klip manual bisa dibuat walau langkah AI gagal.
                 context = job.get("_ai_context") or {}

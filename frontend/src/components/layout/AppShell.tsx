@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,8 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
+import { isActiveProject } from "@/lib/projects";
+import { isTauri } from "@/lib/runtime";
 
 const LOGO_URL = "/logo.svg?v=3";
 export const PROFILE_URL =
@@ -70,7 +72,8 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
   const handleLogout = async () => {
     onClose();
     await logout();
-    navigate({ to: "/" });
+    // The desktop app has no landing page; stay in the (browse-first) workspace.
+    navigate({ to: isTauri() ? "/app/clips" : "/" });
   };
 
   return (
@@ -102,14 +105,14 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
         </button>
       </div>
       <nav aria-label="Studio navigation" className="flex flex-col gap-2 shrink-0">
-        <NavItem to="/app" icon="movie_creation" label={t.sidebar.studio} onNavigate={onClose} />
         <NavItem
           to="/app/clips"
           icon="video_library"
-          label={t.sidebar.clips}
-          dot={jobs.some((j) => j.status === "rendering" || j.status === "queued")}
+          label={t.sidebar.projects}
+          dot={jobs.some(isActiveProject)}
           onNavigate={onClose}
         />
+        <NavItem to="/app" icon="movie_creation" label={t.sidebar.newClip} onNavigate={onClose} />
       </nav>
       <section
         aria-label="Projects by video source"
@@ -148,7 +151,14 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
                     onClose();
                   }}
                 >
-                  <Link to="/app/clips">
+                  <Link
+                    to="/app/clips/$id"
+                    params={{ id: job.id }}
+                    activeProps={{
+                      className: "bg-primary-fixed/60 text-on-primary-fixed",
+                      "aria-current": "page",
+                    }}
+                  >
                     <span className="material-symbols-outlined text-primary text-[20px] shrink-0">
                       smart_display
                     </span>
@@ -171,12 +181,27 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
         </div>
       </section>
       <div className="shrink-0 pt-space-md border-t border-outline-variant/40">
-        <div className="flex items-center justify-between gap-1 px-2 py-2 mb-3 rounded-md bg-secondary-container text-on-secondary-container">
-          <span className="text-label-md font-semibold truncate">
-            {user ? `@${user.username}` : "Clipping"}
-          </span>
-          <span className="text-label-sm shrink-0">{user ? t.common.active : t.common.guest}</span>
-        </div>
+        {user ? (
+          <div className="flex items-center justify-between gap-1 px-2 py-2 mb-3 rounded-md bg-secondary-container text-on-secondary-container">
+            <span className="text-label-md font-semibold truncate">@{user.username}</span>
+            <span className="text-label-sm shrink-0">{t.common.active}</span>
+          </div>
+        ) : (
+          <div className="mb-3 rounded-md bg-secondary-container px-2.5 py-2 text-on-secondary-container">
+            <p className="text-label-md font-semibold">{t.sidebar.guestTitle}</p>
+            <p className="mt-0.5 text-label-sm">{t.sidebar.guestDesc}</p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openAuthModal("signin");
+              }}
+              className="mt-2 w-full rounded-full bg-primary px-3 py-1.5 text-label-md font-medium text-on-primary hover:bg-primary/90 cursor-pointer"
+            >
+              {t.sidebar.signIn}
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -253,6 +278,56 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
   );
 }
 
+/** Where the user is: Projects, Projects / <name>, New Project, or Settings. */
+function Breadcrumb() {
+  const { t } = useI18n();
+  const { jobs } = useJobs();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const projectId = /^\/app\/clips\/([^/]+)\/?$/.exec(pathname)?.[1];
+
+  if (projectId) {
+    const job = jobs.find((j) => j.id === decodeURIComponent(projectId));
+    return (
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+        <Link
+          to="/app/clips"
+          aria-label={t.header.back}
+          title={t.header.back}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+        >
+          <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+        </Link>
+        <Link
+          to="/app/clips"
+          className="hidden shrink-0 font-title-sm text-title-sm font-medium text-on-surface-variant hover:text-on-surface sm:inline"
+        >
+          {t.header.projects}
+        </Link>
+        <span className="hidden text-outline sm:inline" aria-hidden="true">
+          /
+        </span>
+        <span
+          aria-current="page"
+          className="truncate font-title-sm text-title-sm font-medium text-on-surface"
+        >
+          {job?.name || t.sidebar.untitledVideo}
+        </span>
+      </nav>
+    );
+  }
+
+  const label = pathname.startsWith("/app/settings")
+    ? t.header.settings
+    : pathname.startsWith("/app/clips")
+      ? t.header.projects
+      : t.header.newProject;
+  return (
+    <span className="truncate font-title-sm text-title-sm font-medium text-on-surface">
+      {label}
+    </span>
+  );
+}
+
 function Header({
   mobileMenuOpen,
   onOpenMobileMenu,
@@ -261,6 +336,7 @@ function Header({
   onOpenMobileMenu: () => void;
 }) {
   const { t, locale, toggleLocale } = useI18n();
+  const { user, openAuthModal } = useAuth();
 
   return (
     <header className="fixed top-0 left-0 lg:left-(--studio-sidebar-width) right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
@@ -276,18 +352,19 @@ function Header({
           >
             <span className="material-symbols-outlined text-[24px]">menu</span>
           </button>
-          <span className="material-symbols-outlined text-outline text-[20px] shrink-0">
-            auto_awesome
-          </span>
-          <span className="font-title-sm text-title-sm text-on-surface font-medium truncate">
-            {t.header.studio}
-          </span>
-          <span className="hidden xl:inline text-outline text-body-sm font-body-sm">/</span>
-          <span className="hidden xl:inline font-body-sm text-body-sm text-on-surface-variant font-normal">
-            {t.header.pipelineSubtitle}
-          </span>
+          <Breadcrumb />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-space-sm shrink-0">
+          {!user && (
+            <button
+              type="button"
+              onClick={() => openAuthModal("signin")}
+              className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-label-md font-medium text-on-primary shadow-xs hover:bg-primary/90 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">login</span>
+              <span>{t.header.signIn}</span>
+            </button>
+          )}
           <Link
             to="/app/settings"
             className="hidden md:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors"

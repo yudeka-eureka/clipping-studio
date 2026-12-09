@@ -1,12 +1,14 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { Toggle } from "@/components/studio/Toggle";
 import { formatTimecode } from "@/lib/timecode";
+import { useAuth } from "@/lib/auth-context";
 import { useJobs } from "@/lib/jobs-context";
 import { getMediaUrl, apiJobs, type Clip } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { isTauri } from "@/lib/runtime";
 import { buildSelectedAiHeaders } from "@/lib/settings";
 
 type Filter = "all" | "viral" | "hook" | "broll";
@@ -38,11 +40,19 @@ const ANCHORS = [
   { id: "autopan", icon: "pan_tool_alt", label: "Auto-Pan Active Voice" },
 ] as const;
 
-export function ClipsPage() {
+/** One project's clip studio (`/app/clips/$id`): preview, trim, rerender, export, publish. */
+export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
-  const { jobs, activeJob, setActiveJobId, retryJob, rerenderJob, updateClip, publishClip } =
+  const { requireAuth } = useAuth();
+  const { jobs, loading, setActiveJobId, retryJob, rerenderJob, cancelJob, publishClip } =
     useJobs();
+  const desktop = isTauri();
+  const activeJob = jobs.find((j) => j.id === jobId) ?? null;
+
+  useEffect(() => {
+    setActiveJobId(jobId);
+  }, [jobId, setActiveJobId]);
 
   const [playing, setPlaying] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -107,24 +117,22 @@ export function ClipsPage() {
 
   const handleRerender = async () => {
     if (!activeJob || !selectedClip) return;
+    if (!requireAuth(() => void handleRerenderRef.current())) return;
     setRendering(true);
     try {
-      // First update clip trim timestamps if modified
-      if (
+      const trimmed =
         inMs !== Math.round(selectedClip.start * 1000) ||
-        outMs !== Math.round(selectedClip.end * 1000)
-      ) {
-        await updateClip(activeJob.id, selectedClip.id, {
-          start: inMs / 1000,
-          end: outMs / 1000,
-        });
-      }
-
+        outMs !== Math.round(selectedClip.end * 1000);
+      // Trim + format in one request, so the clip is rendered once with both changes.
       await rerenderJob(activeJob.id, {
         aspect,
+        layout: (activeJob.options?.layout as string | undefined) || "face",
         subtitles: true,
         remove_silence: true,
         target_clip_ids: [selectedClip.id],
+        ...(trimmed
+          ? { clip_ranges: { [selectedClip.id]: { start: inMs / 1000, end: outMs / 1000 } } }
+          : {}),
       });
 
       toast.success(t.clips.toastRerendered, {
@@ -137,24 +145,45 @@ export function ClipsPage() {
     }
   };
 
-  const handleBulkExport = () => {
+  const handleBulkExport = async () => {
     if (!activeJob) return;
     setExporting(true);
     try {
-      const downloadUrl = apiJobs.getDownloadAllUrl(activeJob.id);
-      window.open(downloadUrl, "_blank");
-      toast.success(t.clips.toastPreparingZip, {
-        description: t.clips.toastZipDesc.replace("{count}", String(clips.length)),
-      });
+      const saved = await apiJobs.exportAll(activeJob.id, activeJob.name);
+      if (saved) {
+        toast.success(desktop ? t.gallery.exportDone : t.clips.toastPreparingZip, {
+          description: t.clips.toastZipDesc.replace("{count}", String(clips.length)),
+        });
+      }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t.clips.toastZipFailed);
     } finally {
-      setTimeout(() => setExporting(false), 1200);
+      setTimeout(() => setExporting(false), 600);
+    }
+  };
+
+  const handleOpenFolder = async () => {
+    if (!activeJob) return;
+    try {
+      await apiJobs.openFolder(activeJob.id);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : t.common.error);
+    }
+  };
+
+  const handleStop = async () => {
+    if (!activeJob) return;
+    try {
+      await cancelJob(activeJob.id);
+      toast.success(t.gallery.stopped);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : t.common.error);
     }
   };
 
   const handlePublish = async () => {
     if (!activeJob || !selectedClip) return;
+    if (!requireAuth(() => void handlePublishRef.current())) return;
     setPublishing(true);
     try {
       await publishClip(activeJob.id, selectedClip.id, ["buffer"], selectedClip.title);
@@ -170,9 +199,10 @@ export function ClipsPage() {
 
   const handleRetryJob = async () => {
     if (!activeJob || retrying) return;
+    if (!requireAuth(() => void handleRetryRef.current())) return;
     setRetrying(true);
     try {
-      await retryJob(activeJob.id, buildSelectedAiHeaders());
+      await retryJob(activeJob.id, desktop ? undefined : buildSelectedAiHeaders());
       toast.success(t.clips.toastRetryStarted);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t.clips.toastRetryFailed);
@@ -181,25 +211,45 @@ export function ClipsPage() {
     }
   };
 
-  // If no jobs exist at all
+  // Signed-out users who click an action resume it after signing in (see requireAuth).
+  const handleRerenderRef = useRef(handleRerender);
+  const handlePublishRef = useRef(handlePublish);
+  const handleRetryRef = useRef(handleRetryJob);
+  handleRerenderRef.current = handleRerender;
+  handlePublishRef.current = handlePublish;
+  handleRetryRef.current = handleRetryJob;
+
   if (!activeJob) {
+    if (loading) {
+      return (
+        <div
+          className="flex min-h-[60vh] items-center justify-center p-8"
+          aria-busy="true"
+          aria-label={t.common.loading}
+        >
+          <span className="material-symbols-outlined text-[32px] text-primary motion-safe:animate-spin">
+            progress_activity
+          </span>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center">
         <div className="w-16 h-16 rounded-2xl bg-surface-container flex items-center justify-center text-primary shadow-xs mb-4">
-          <span className="material-symbols-outlined text-[36px]">video_library</span>
+          <span className="material-symbols-outlined text-[36px]">search_off</span>
         </div>
         <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
-          {t.clips.noJob}
+          {t.project.notFoundTitle}
         </h2>
         <p className="font-body-md text-body-md text-on-surface-variant max-w-md mt-1 mb-6">
-          {t.clips.noJobDesc}
+          {t.project.notFoundDesc}
         </p>
         <button
-          onClick={() => navigate({ to: "/app" })}
+          onClick={() => navigate({ to: "/app/clips" })}
           className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-lg text-label-lg font-semibold shadow-md transition-all cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
-          <span>{t.clips.openStudio}</span>
+          <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          <span>{t.project.backToProjects}</span>
         </button>
       </div>
     );
@@ -219,16 +269,28 @@ export function ClipsPage() {
         <div className="w-full px-4 sm:px-space-md py-space-sm bg-surface-container-low shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-sm">
             <div className="flex flex-col gap-1 min-w-0">
-              <div className="flex items-center gap-1.5 text-body-sm font-body-sm text-on-surface-variant">
-                <span>Studio</span>
-                <span>/</span>
-                <span className="font-medium text-on-surface truncate max-w-xs sm:max-w-md">
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-1.5 text-body-sm font-body-sm text-on-surface-variant min-w-0"
+              >
+                <Link
+                  to="/app/clips"
+                  className="inline-flex items-center gap-1 rounded-full -ml-1 px-1.5 py-0.5 hover:bg-surface-container-high hover:text-on-surface shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    arrow_back
+                  </span>
+                  {t.project.backToProjects}
+                </Link>
+                <span aria-hidden="true">/</span>
+                <span
+                  aria-current="page"
+                  className="font-medium text-on-surface truncate max-w-xs sm:max-w-md"
+                >
                   {activeJob.name ||
                     t.clips.untitledProject.replace("{id}", activeJob.id.slice(-6))}
                 </span>
-                <span>/</span>
-                <span className="text-primary font-medium">{t.clips.generatedClips}</span>
-              </div>
+              </nav>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-headline-sm text-headline-sm text-on-surface tracking-tight">
                   {t.clips.title}
@@ -257,6 +319,30 @@ export function ClipsPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-start sm:justify-end self-stretch lg:self-auto lg:ml-auto gap-2">
+              {desktop && isJobProcessing && (
+                <button
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors shadow-xs cursor-pointer"
+                  type="button"
+                  onClick={() => void handleStop()}
+                >
+                  <span className="material-symbols-outlined text-[18px] text-error">
+                    stop_circle
+                  </span>
+                  <span>{t.project.stop}</span>
+                </button>
+              )}
+              {desktop && (
+                <button
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors shadow-xs cursor-pointer"
+                  type="button"
+                  onClick={() => void handleOpenFolder()}
+                >
+                  <span className="material-symbols-outlined text-[18px] text-primary">
+                    folder_open
+                  </span>
+                  <span>{t.project.openFolder}</span>
+                </button>
+              )}
               <button
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors shadow-xs cursor-pointer"
                 type="button"
@@ -278,7 +364,7 @@ export function ClipsPage() {
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-primary hover:bg-primary/90 text-on-primary font-label-md text-label-md shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
                 type="button"
                 disabled={exporting || clips.length === 0}
-                onClick={handleBulkExport}
+                onClick={() => void handleBulkExport()}
               >
                 <span
                   className={`material-symbols-outlined text-[18px] ${exporting ? "animate-spin" : ""}`}
