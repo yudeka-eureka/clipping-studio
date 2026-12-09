@@ -101,7 +101,7 @@ pub fn ffmpeg_lists(listing: &str, name: &str) -> bool {
 }
 
 pub fn whisper_model_path(state: &AppState, model: &str) -> std::path::PathBuf {
-    state.paths.models_dir.join(format!("ggml-{model}.bin"))
+    crate::media::whisper::model_path(&state.paths.models_dir, model)
 }
 
 async fn check_ffmpeg(state: &AppState) -> (Check, bool, bool) {
@@ -184,22 +184,23 @@ async fn check_whisper(state: &AppState, model: &str) -> (Check, Check) {
             cli.detail = "Siap untuk transkrip & subtitle per kata.".into();
         }
         None => {
-            cli.detail = "Tidak ditemukan: subtitle & agen tanpa video (Claude/Codex) tidak bisa dipakai.".into();
+            cli.detail = "Tidak ditemukan: subtitle memakai waktu perkiraan AI, dan agen yang tidak bisa menonton \
+                          video (Claude, Codex) tidak bisa memilih klip dari video bersuara."
+                .into();
             cli.hint = Some(install_hint("whisper-cli"));
         }
     }
     let mut model_check = Check::new("whisper-model", "Model Whisper", false);
     let path = whisper_model_path(state, model);
     model_check.path = Some(path.display().to_string());
-    match path.metadata() {
-        Ok(meta) if meta.len() > 1_000_000 => {
-            model_check.status = CheckStatus::Ok;
-            model_check.detail = format!("{model} ({:.0} MB)", meta.len() as f64 / 1e6);
-        }
-        _ => {
-            model_check.detail = format!("Model {model} belum diunduh.");
-            model_check.hint = Some("Klik Unduh model di bagian Whisper.".into());
-        }
+    if crate::media::whisper::model_ready(&state.paths.models_dir, model) {
+        let size = path.metadata().map(|m| m.len()).unwrap_or(0);
+        model_check.status = CheckStatus::Ok;
+        model_check.detail = format!("{model} ({:.0} MB)", size as f64 / 1e6);
+    } else {
+        let size = crate::media::whisper::model_info(model).map(|m| m.size as f64 / 1e6).unwrap_or(0.0);
+        model_check.detail = format!("Model {model} belum diunduh.");
+        model_check.hint = Some(format!("Diunduh otomatis saat transkrip pertama (sekali saja, sekitar {size:.0} MB)."));
     }
     (cli, model_check)
 }

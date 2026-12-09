@@ -15,6 +15,8 @@ pub const WHISPER_MODELS: &[(&str, &str)] = &[
     ("large-v3-turbo", "Paling akurat, lebih lambat (~1,6 GB)"),
 ];
 pub const WHISPER_LANGUAGES: &[(&str, &str)] = &[("auto", "Otomatis"), ("id", "Indonesia"), ("en", "English")];
+/// Browsers yt-dlp can read cookies from (`--cookies-from-browser`).
+pub const COOKIE_BROWSERS: &[&str] = &["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "safari"];
 
 /// Build-time default for the account server (`CLIPPING_VPS_URL=https://... cargo tauri build`).
 pub fn default_vps_url() -> String {
@@ -139,6 +141,9 @@ impl AppSettings {
         if self.media_host != "cloudinary" && self.media_host != "r2" {
             self.media_host.clear();
         }
+        self.ytdlp_cookies_from_browser =
+            self.ytdlp_cookies_from_browser.filter(|b| COOKIE_BROWSERS.contains(&b.as_str()));
+        self.ytdlp_cookies_file = self.ytdlp_cookies_file.filter(|f| !f.trim().is_empty());
         self
     }
 

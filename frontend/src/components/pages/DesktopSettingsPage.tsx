@@ -5,6 +5,7 @@ import { Toggle } from "@/components/studio/Toggle";
 import { apiConfig, type StudioConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
+  COOKIE_BROWSERS,
   MCP_AGENT,
   desktopApi,
   type AgentInfo,
@@ -649,6 +650,22 @@ export function DesktopSettingsPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="flex flex-col gap-1 text-label-md text-on-surface-variant sm:col-span-2">
+              {t.desktop.ytCookies}
+              <select
+                className={SELECT}
+                value={settings.ytdlp_cookies_from_browser ?? ""}
+                onChange={(e) => void save({ ytdlp_cookies_from_browser: e.target.value || null })}
+              >
+                <option value="">{t.desktop.ytCookiesOff}</option>
+                {COOKIE_BROWSERS.map((b) => (
+                  <option key={b} value={b}>
+                    {b.charAt(0).toUpperCase() + b.slice(1)}
+                  </option>
+                ))}
+              </select>
+              <span className="text-body-sm">{t.desktop.ytCookiesHint}</span>
             </label>
             <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
               {t.desktop.aiTimeout}

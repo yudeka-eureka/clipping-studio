@@ -77,8 +77,22 @@ export interface DesktopSettings {
   manual_prompt_pack: boolean;
   telemetry_enabled: boolean;
   vps_url: string;
+  /** yt-dlp reads YouTube cookies from this browser (`null` = off). */
+  ytdlp_cookies_from_browser: string | null;
   last_agent_scan: number | null;
 }
+
+/** Browsers yt-dlp can read cookies from (mirrors `COOKIE_BROWSERS` in the Rust core). */
+export const COOKIE_BROWSERS = [
+  "firefox",
+  "chrome",
+  "chromium",
+  "brave",
+  "edge",
+  "opera",
+  "vivaldi",
+  "safari",
+] as const;
 
 /** Pseudo agent id: a GUI app analyses the job through the MCP server. */
 export const MCP_AGENT = "mcp";

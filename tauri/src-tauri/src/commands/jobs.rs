@@ -246,9 +246,13 @@ pub async fn rerender_job(
         if queued.is_empty() {
             return Err(AppError::Invalid("Tidak ada klip untuk dirender.".into()));
         }
-        job.status = status::RENDERING.into();
-        job.error = None;
-        job.stage = Some("Menunggu antrean...".into());
+        // A job that is still analyzing (or waiting for MCP) keeps its status; the render
+        // finalizer only closes jobs in the render phase.
+        if status::is_finished(&job.status) {
+            job.status = status::RENDERING.into();
+            job.error = None;
+            job.stage = Some("Menunggu antrean...".into());
+        }
         Ok(())
     })?;
     pipeline::spawn(state.inner().clone(), job_id, RunRequest::Render { clip_ids: queued });

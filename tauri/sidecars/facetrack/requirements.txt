@@ -1,0 +1,6 @@
+# Runtime of the clipping-facetrack sidecar (MediaPipe Tasks API). Tested with mediapipe 1.2.3.
+mediapipe>=0.10.21
+# OpenCV comes with mediapipe (opencv-contrib-python); a second cv2 package would conflict.
+numpy>=1.26
+# Build only
+pyinstaller>=6.10

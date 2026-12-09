@@ -314,6 +314,9 @@ export interface Translations {
     maxJobs: string;
     maxRenders: string;
     restartHint: string;
+    ytCookies: string;
+    ytCookiesOff: string;
+    ytCookiesHint: string;
     advancedTitle: string;
     promptPack: string;
     promptPackDesc: string;
@@ -1040,6 +1043,10 @@ const translations: Record<Locale, Translations> = {
       maxJobs: "Proyek diproses bersamaan",
       maxRenders: "Klip dirender bersamaan",
       restartHint: "Berlaku setelah aplikasi dibuka ulang.",
+      ytCookies: "Cookies YouTube",
+      ytCookiesOff: "Tidak dipakai",
+      ytCookiesHint:
+        "Kalau YouTube meminta verifikasi bot, pilih browser tempat Anda masuk YouTube. Cookies dibaca langsung oleh yt-dlp dan tidak disimpan aplikasi.",
       advancedTitle: "Lanjutan",
       promptPack: "Izinkan ekspor prompt manual",
       promptPackDesc:
@@ -1830,6 +1837,10 @@ const translations: Record<Locale, Translations> = {
       maxJobs: "Projects processed at once",
       maxRenders: "Clips rendered at once",
       restartHint: "Takes effect after the app restarts.",
+      ytCookies: "YouTube cookies",
+      ytCookiesOff: "Off",
+      ytCookiesHint:
+        "If YouTube asks for bot verification, pick the browser where you are signed in to YouTube. yt-dlp reads the cookies directly; the app does not store them.",
       advancedTitle: "Advanced",
       promptPack: "Allow manual prompt export",
       promptPackDesc:

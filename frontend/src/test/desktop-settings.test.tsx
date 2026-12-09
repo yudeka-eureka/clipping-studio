@@ -130,6 +130,7 @@ const SETTINGS: DesktopSettings = {
   manual_prompt_pack: false,
   telemetry_enabled: true,
   vps_url: "https://accounts.example.com",
+  ytdlp_cookies_from_browser: null,
   last_agent_scan: null,
 };
 
@@ -297,6 +298,27 @@ describe("Desktop settings", () => {
       fireEvent.click(pack);
     });
     expect(invoke).toHaveBeenCalledWith("update_settings", { patch: { manual_prompt_pack: true } });
+  });
+
+  it("lets yt-dlp read YouTube cookies from a chosen browser", async () => {
+    core();
+    wrap(<DesktopSettingsPage />);
+    const select = (await screen.findByLabelText(
+      /Cookies YouTube|YouTube cookies/,
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    await act(async () => {
+      fireEvent.change(select, { target: { value: "firefox" } });
+    });
+    expect(invoke).toHaveBeenCalledWith("update_settings", {
+      patch: { ytdlp_cookies_from_browser: "firefox" },
+    });
+    await act(async () => {
+      fireEvent.change(select, { target: { value: "" } });
+    });
+    expect(invoke).toHaveBeenCalledWith("update_settings", {
+      patch: { ytdlp_cookies_from_browser: null },
+    });
   });
 
   it("rolls back and reports a failed save", async () => {

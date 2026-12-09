@@ -67,6 +67,15 @@ fn link_or_copy(src: &Path, dst: &Path) -> AppResult<()> {
     Ok(())
 }
 
+/// At most `max` items spread evenly over the list (keeps the whole video covered when an agent
+/// only takes a few images).
+pub fn spread<T: Clone>(items: &[T], max: usize) -> Vec<T> {
+    if items.len() <= max {
+        return items.to_vec();
+    }
+    (0..max).map(|i| items[i * items.len() / max].clone()).collect()
+}
+
 pub fn stage(job_dir: &Path, job: &Job, input: &StageInput) -> AppResult<StagedContext> {
     let dir = job_dir.join(DIR);
     if dir.exists() {
@@ -199,7 +208,8 @@ pub(crate) mod tests {
 
     #[test]
     fn stages_files_and_reloads_them() {
-        let tmp = std::env::temp_dir().join(format!("cs-stage-{}", uuid::Uuid::new_v4()));
+        let guard = tempfile::tempdir().unwrap();
+        let tmp = guard.path().to_path_buf();
         let job_dir = tmp.join("job");
         fs::create_dir_all(&job_dir).unwrap();
         let frame = tmp.join("x.jpg");

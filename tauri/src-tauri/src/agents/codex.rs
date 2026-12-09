@@ -43,7 +43,7 @@ pub fn invocation(bin: PathBuf, agent: &AgentInfo, model: Option<&str>, ctx: &St
     args.push(format!("--output-last-message={}", output_file.to_string_lossy()));
     if agent.has("--image") {
         // `=` form so a multi-value `--image` cannot swallow the trailing `-`.
-        for frame in ctx.frames.iter().take(MAX_IMAGES) {
+        for frame in crate::agents::staging::spread(&ctx.frames, MAX_IMAGES) {
             args.push(format!("--image={}", ctx.file(&frame.file).to_string_lossy()));
         }
     }
@@ -101,7 +101,10 @@ mod tests {
         let a = inv.args.join(" ");
         assert!(a.starts_with("exec --cd=/jobs/x/ai_input --sandbox=read-only --skip-git-repo-check"));
         assert!(a.contains("schema.strict.json"));
-        assert_eq!(inv.args.iter().filter(|x| x.starts_with("--image=")).count(), MAX_IMAGES);
+        let images: Vec<&String> = inv.args.iter().filter(|x| x.starts_with("--image=")).collect();
+        assert_eq!(images.len(), MAX_IMAGES);
+        // Spread over the whole video, not just the first frames.
+        assert!(images[0].ends_with("f_001.jpg") && images[MAX_IMAGES - 1].ends_with("f_014.jpg"));
         assert_eq!(inv.args.last().map(String::as_str), Some("-"));
         assert_eq!(inv.output_file, Some(PathBuf::from("/jobs/x/ai_output.txt")));
         assert_eq!(inv.stdin.as_deref(), Some("P"));

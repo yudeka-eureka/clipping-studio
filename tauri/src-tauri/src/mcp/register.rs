@@ -285,10 +285,11 @@ async fn agy_cli(bin: &Path, server: Option<&ServerCommand>) -> AppResult<()> {
 mod tests {
     use super::*;
 
-    fn tmp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cs-mcp-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
-        dir.join(name)
+    /// A path inside a fresh temp folder; keep the guard alive for the test's duration.
+    fn tmp(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        (dir, path)
     }
 
     fn server() -> ServerCommand {
@@ -297,7 +298,7 @@ mod tests {
 
     #[test]
     fn json_merge_keeps_other_servers_and_settings() {
-        let path = tmp("claude_desktop_config.json");
+        let (_guard_path, path) = tmp("claude_desktop_config.json");
         fs::write(&path, r#"{"globalShortcut":"Ctrl+Space","mcpServers":{"fs":{"command":"npx","args":["x"]}}}"#).unwrap();
         merge_json(&path, Some(&server())).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
@@ -314,11 +315,11 @@ mod tests {
 
     #[test]
     fn json_merge_creates_missing_file_and_refuses_broken_ones() {
-        let path = tmp("new/claude_desktop_config.json");
+        let (_guard_path, path) = tmp("new/claude_desktop_config.json");
         merge_json(&path, Some(&server())).unwrap();
         assert!(fs::read_to_string(&path).unwrap().contains(SERVER_NAME));
 
-        let broken = tmp("broken.json");
+        let (_guard_broken, broken) = tmp("broken.json");
         fs::write(&broken, "{ not json").unwrap();
         assert!(merge_json(&broken, Some(&server())).is_err());
         assert_eq!(fs::read_to_string(&broken).unwrap(), "{ not json");
@@ -326,7 +327,7 @@ mod tests {
 
     #[test]
     fn codex_toml_merge_keeps_comments_and_tables() {
-        let path = tmp("config.toml");
+        let (_guard_path, path) = tmp("config.toml");
         fs::write(&path, "# my settings\nmodel = \"o-something\"\n\n[mcp_servers.docs]\ncommand = \"docs-mcp\"\n").unwrap();
         merge_codex_toml(&path, Some(&server())).unwrap();
         let raw = fs::read_to_string(&path).unwrap();
@@ -343,7 +344,7 @@ mod tests {
 
     #[test]
     fn codex_toml_merge_into_empty_file() {
-        let path = tmp("config.toml");
+        let (_guard_path, path) = tmp("config.toml");
         merge_codex_toml(&path, Some(&server())).unwrap();
         let raw = fs::read_to_string(&path).unwrap();
         assert!(raw.contains("[mcp_servers.clipping_studio]"), "{raw}");

@@ -10,6 +10,7 @@ pub mod error;
 pub mod events;
 pub mod headless;
 pub mod mcp;
+pub mod media;
 pub mod models;
 pub mod pipeline;
 pub mod state;
@@ -52,14 +53,19 @@ pub fn run() {
             // Clips, thumbnails and branding are served straight from disk via the asset protocol.
             // The static scope covers the default data dir; this also covers a custom one.
             app.asset_protocol_scope().allow_directory(&state.paths.data_dir, true)?;
-            match pipeline::recover_interrupted(&state) {
-                Ok(0) => {}
-                Ok(n) => log::info!("{n} interrupted job(s) marked for retry"),
-                Err(err) => log::warn!("job recovery failed: {err}"),
-            }
+            let resume = pipeline::recover_interrupted(&state).unwrap_or_else(|err| {
+                log::warn!("job recovery failed: {err}");
+                Vec::new()
+            });
             app.manage(state.clone());
             // Analyses submitted by GUI agents through `--mcp` (another process) start rendering here.
             pipeline::watch_mcp_submissions(state.clone());
+            if !resume.is_empty() {
+                log::info!("resuming {} interrupted job(s)", resume.len());
+            }
+            for job_id in resume {
+                pipeline::spawn(state.clone(), job_id, pipeline::RunRequest::Resume);
+            }
 
             // Probe slow capabilities (facetrack sidecar start-up) off the UI thread.
             tauri::async_runtime::spawn(async move {

@@ -115,13 +115,6 @@ fn list_pending(state: &AppState) -> AppResult<Value> {
     Ok(text_result(serde_json::to_string_pretty(&jobs)?, false))
 }
 
-fn sample<T: Clone>(items: &[T], max: usize) -> Vec<T> {
-    if items.len() <= max {
-        return items.to_vec();
-    }
-    (0..max).map(|i| items[i * items.len() / max].clone()).collect()
-}
-
 fn context(state: &AppState, args: &Value) -> AppResult<Value> {
     let job_id = job_id_arg(args)?;
     let job = pending_job(state, &job_id)?;
@@ -132,7 +125,7 @@ fn context(state: &AppState, args: &Value) -> AppResult<Value> {
     })?;
     let read = |name: &str| std::fs::read_to_string(ctx.file(name)).unwrap_or_default();
 
-    let images = sample(&ctx.frames, MAX_IMAGES);
+    let images = staging::spread(&ctx.frames, MAX_IMAGES);
     let mut text = format!(
         "# Proyek: {name}\njob_id: {id}\n\n{prompt}\n\nSaat selesai, panggil `submit_clip_analysis` dengan job_id \"{id}\", `summary`, dan `clips`.\n\n## metadata.json\n{meta}\n",
         name = job.name,
@@ -279,12 +272,10 @@ pub async fn serve(state: Arc<AppState>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::NoopEvents;
     use crate::models::{Meta, SourceType};
 
-    fn state() -> Arc<AppState> {
-        let dir = std::env::temp_dir().join(format!("cs-mcp-srv-{}", uuid::Uuid::new_v4()));
-        AppState::new(dir, Arc::new(NoopEvents)).unwrap()
+    fn state() -> crate::state::testing::TestState {
+        crate::state::testing::test_state()
     }
 
     fn call(state: &AppState, session: &mut Session, id: i64, method: &str, params: Value) -> Value {
@@ -387,10 +378,9 @@ mod tests {
 #[test]
 #[ignore]
 fn mcp_seed() {
-    use crate::events::NoopEvents;
     use crate::models::{JobOptions, Meta, SourceType, Word};
     let dir = std::path::PathBuf::from(std::env::var("CLIPPING_MCP_SEED_DIR").expect("CLIPPING_MCP_SEED_DIR"));
-    let state = AppState::new(dir, Arc::new(NoopEvents)).unwrap();
+    let state = AppState::new(dir, Arc::new(crate::events::NoopEvents)).unwrap();
     let opts = JobOptions { num_clips: 1, min_len: 8, max_len: 15, ..JobOptions::default() };
     let job = state.store.create("Tips kopi susu", SourceType::Upload, None, opts).unwrap();
     let job = state

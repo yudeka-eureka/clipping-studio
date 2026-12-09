@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 use tauri::State;
 
-use crate::doctor::{self, whisper_model_path, DoctorReport};
+use crate::doctor::{self, DoctorReport};
 use crate::error::AppResult;
 use crate::models::ASPECTS;
 use crate::state::AppState;
@@ -31,7 +31,7 @@ pub async fn studio_config(state: &AppState) -> AppResult<Value> {
     let caps = doctor::capabilities(state).await;
     let whisper_downloaded: Map<String, Value> = WHISPER_MODELS
         .iter()
-        .map(|(m, _)| (m.to_string(), json!(whisper_model_path(state, m).is_file())))
+        .map(|(m, _)| (m.to_string(), json!(crate::media::whisper::model_ready(&state.paths.models_dir, m))))
         .collect();
     Ok(json!({
         "runtime": "tauri",

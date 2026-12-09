@@ -119,6 +119,34 @@ impl AppState {
     }
 }
 
+/// Test helper: an `AppState` in a temporary data folder that is deleted when dropped.
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::ops::Deref;
+    use std::sync::Arc;
+
+    use super::AppState;
+    use crate::events::NoopEvents;
+
+    pub(crate) struct TestState {
+        state: Arc<AppState>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Deref for TestState {
+        type Target = Arc<AppState>;
+        fn deref(&self) -> &Arc<AppState> {
+            &self.state
+        }
+    }
+
+    pub(crate) fn test_state() -> TestState {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = AppState::new(dir.path().to_path_buf(), Arc::new(NoopEvents)).expect("state");
+        TestState { state, _dir: dir }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
