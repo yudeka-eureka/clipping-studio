@@ -1,0 +1,28 @@
+[package]
+name = "clipping-transcribe"
+version = "0.1.0"
+description = "Clipping Studio's command-line transcriber: whisper.cpp that asks before stopping and saves what is finished"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+# Its own workspace root, like src-tauri: no parent Cargo.toml is adopted.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+crossterm = "0.29"
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "signal", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

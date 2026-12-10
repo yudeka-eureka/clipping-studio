@@ -42,7 +42,9 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: tauri/src-tauri
+          workspaces: |
+            tauri/src-tauri
+            tauri/transcribe
 
       - uses: pnpm/action-setup@v4
         with:
@@ -74,6 +76,15 @@ jobs:
         run: |
           python -m pip install pytest
           python -m pytest tauri/sidecars/facetrack -q
+
+      - name: Transcriber CLI tests
+        working-directory: tauri/transcribe
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked
+          # Esc / Ctrl+C / SIGTERM prompt on a real pseudo-terminal.
+          python tests/pty_test.py
 
   bundle:
     name: Bundle (${{ matrix.name }})
@@ -122,7 +133,9 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: tauri/src-tauri
+          workspaces: |
+            tauri/src-tauri
+            tauri/transcribe
           key: ${{ matrix.target }}
 
       - uses: pnpm/action-setup@v4
@@ -147,6 +160,9 @@ jobs:
 
       - name: Build whisper-cli sidecar
         run: python tauri/scripts/build_whisper.py --target ${{ matrix.target }}
+
+      - name: Build transcriber CLI sidecar
+        run: python tauri/scripts/build_transcribe.py --target ${{ matrix.target }}
 
       - name: Build face-tracking sidecar
         id: facetrack
