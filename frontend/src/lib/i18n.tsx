@@ -249,6 +249,14 @@ export interface Translations {
     notFoundDesc: string;
     openFolder: string;
     stop: string;
+    transcriptTab: string;
+    transcriptPending: string;
+    transcriptNone: string;
+    transcriptMeta: string;
+    transcriptCopy: string;
+    transcriptCopied: string;
+    transcriptLoadFailed: string;
+    transcriptInClip: string;
   };
   desktop: {
     pageTitle: string;
@@ -313,6 +321,8 @@ export interface Translations {
     subtitleLanguage: string;
     subtitleLanguageSame: string;
     subtitleLanguageHint: string;
+    languageAuto: string;
+    languageAutoHint: string;
     aiTimeout: string;
     maxJobs: string;
     maxRenders: string;
@@ -1032,6 +1042,15 @@ const translations: Record<Locale, Translations> = {
       notFoundDesc: "Proyek ini mungkin sudah dihapus atau tautannya salah.",
       openFolder: "Buka Folder",
       stop: "Hentikan",
+      transcriptTab: "Transkrip",
+      transcriptPending: "Transkrip video muncul di sini setelah Whisper selesai.",
+      transcriptNone:
+        "Proyek ini tidak punya transkrip: videonya tanpa ucapan, atau dianalisis tanpa Whisper.",
+      transcriptMeta: "{words} kata · Whisper {model}",
+      transcriptCopy: "Salin",
+      transcriptCopied: "Transkrip disalin",
+      transcriptLoadFailed: "Transkrip tidak bisa dibaca.",
+      transcriptInClip: "Bagian klip terpilih",
     },
     desktop: {
       pageTitle: "Pengaturan",
@@ -1100,7 +1119,10 @@ const translations: Record<Locale, Translations> = {
       subtitleLanguage: "Bahasa subtitle",
       subtitleLanguageSame: "Sama dengan bahasa video",
       subtitleLanguageHint:
-        "English diterjemahkan Whisper langsung di komputer ini. Bahasa lain diterjemahkan agen AI baris demi baris dan memakai sedikit kuota agen.",
+        "Bahasa Inggris diterjemahkan Whisper langsung di komputer ini. Bahasa lain diterjemahkan agen AI baris demi baris dan memakai sedikit kuota agen.",
+      languageAuto: "Deteksi otomatis",
+      languageAutoHint:
+        "Whisper menebak bahasa dari 30 detik pertama. Pilih bahasanya kalau video dibuka dengan musik atau bahasa lain.",
       aiTimeout: "Batas waktu AI (menit)",
       maxJobs: "Proyek diproses bersamaan",
       maxRenders: "Klip dirender bersamaan",
@@ -1888,6 +1910,15 @@ const translations: Record<Locale, Translations> = {
       notFoundDesc: "It may have been deleted, or the link is wrong.",
       openFolder: "Open Folder",
       stop: "Stop",
+      transcriptTab: "Transcript",
+      transcriptPending: "The video's transcript appears here when Whisper finishes.",
+      transcriptNone:
+        "This project has no transcript: the video has no speech, or it was analysed without Whisper.",
+      transcriptMeta: "{words} words · Whisper {model}",
+      transcriptCopy: "Copy",
+      transcriptCopied: "Transcript copied",
+      transcriptLoadFailed: "The transcript could not be read.",
+      transcriptInClip: "Part of the selected clip",
     },
     desktop: {
       pageTitle: "Settings",
@@ -1957,6 +1988,9 @@ const translations: Record<Locale, Translations> = {
       subtitleLanguageSame: "Same as the video",
       subtitleLanguageHint:
         "English is translated by Whisper on this computer. Other languages are translated line by line by your AI agent, which uses a little agent quota.",
+      languageAuto: "Detect automatically",
+      languageAutoHint:
+        "Whisper guesses the language from the first 30 seconds. Pick it yourself if the video opens with music or another language.",
       aiTimeout: "AI time limit (minutes)",
       maxJobs: "Projects processed at once",
       maxRenders: "Clips rendered at once",

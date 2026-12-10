@@ -69,6 +69,48 @@ pub fn build_captions_with(words: &[Word], max_chars: usize, max_dur: f64, max_g
     captions
 }
 
+/// Lines for reading a whole transcript: sentences where whisper gave punctuation, otherwise
+/// whisper's own segments (`segments`: index of each one's first word) and pauses; short
+/// sentences are joined and no line grows past about two rows of text.
+pub fn transcript_lines(words: &[Word], segments: &[usize]) -> Vec<Caption> {
+    const MAX_COLS: usize = 120;
+    // A whisper segment starts a new line once the line has this much text.
+    const SEGMENT_COLS: usize = 16;
+    // A sentence shorter than this is joined with the next one.
+    const MIN_COLS: usize = 40;
+    // Past this, a comma ends the line too.
+    const SOFT_COLS: usize = 80;
+    const MAX_GAP: f64 = 1.5;
+    let segment_starts: std::collections::HashSet<usize> = segments.iter().copied().collect();
+    let mut lines: Vec<Vec<&Word>> = Vec::new();
+    for (i, w) in words.iter().enumerate().filter(|(_, w)| !w.word.trim().is_empty()) {
+        if let Some(cur) = lines.last_mut() {
+            let prev = cur[cur.len() - 1];
+            let width = text_width(&join_words(cur));
+            let prev_last = last_char(prev.word.trim_end());
+            let breaks = w.start - prev.end > MAX_GAP
+                || width + joiner(&prev.word, &w.word).len() + text_width(&w.word) > MAX_COLS
+                || (width >= MIN_COLS && prev_last.is_some_and(|c| ".?!。？！".contains(c)))
+                || (width >= SOFT_COLS && prev_last.is_some_and(|c| ",;:、，；：".contains(c)))
+                || (width >= SEGMENT_COLS && segment_starts.contains(&i));
+            if !breaks {
+                cur.push(w);
+                continue;
+            }
+        }
+        lines.push(vec![w]);
+    }
+    let round3 = |x: f64| (x * 1000.0).round() / 1000.0;
+    lines
+        .iter()
+        .map(|line| Caption {
+            start: round3(line[0].start),
+            end: round3(line[line.len() - 1].end),
+            text: join_words(line).trim().to_string(),
+        })
+        .collect()
+}
+
 fn ass_time(t: f64) -> String {
     let cs = (t.max(0.0) * 100.0).round() as i64;
     let (h, cs) = (cs / 360_000, cs % 360_000);
@@ -232,6 +274,64 @@ mod tests {
 
     fn w(start: f64, end: f64, word: &str) -> Word {
         Word { start, end, word: word.into() }
+    }
+
+    /// Words spoken back to back, 0.3 s each.
+    fn spoken(text: &str, from: f64) -> Vec<Word> {
+        text.split(' ').enumerate().map(|(i, t)| w(from + i as f64 * 0.3, from + i as f64 * 0.3 + 0.25, t)).collect()
+    }
+
+    #[test]
+    fn transcript_lines_follow_sentences_and_pauses() {
+        let mut words = spoken("Ya. Pada tahun 1957, sebuah sinyal aneh muncul dari luar angkasa. Sinyal itu", 0.0);
+        // A long pause starts a new line even mid-sentence.
+        words.extend(spoken("tertangkap di seluruh dunia", 10.0));
+        let lines = transcript_lines(&words, &[]);
+        let text: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+        // "Ya." is too short to stand alone, so it joins the next sentence.
+        assert_eq!(text, ["Ya. Pada tahun 1957, sebuah sinyal aneh muncul dari luar angkasa.", "Sinyal itu", "tertangkap di seluruh dunia"]);
+        assert_eq!((lines[0].start, lines[1].start, lines[2].start), (0.0, 3.3, 10.0));
+        assert_eq!(lines[2].end, 11.15);
+    }
+
+    #[test]
+    fn transcript_lines_stay_short_without_punctuation() {
+        // Unpunctuated speech (lyrics, fast talk): no line wider than 120 columns.
+        let text = vec!["kata"; 100].join(" ");
+        let lines = transcript_lines(&spoken(&text, 0.0), &[]);
+        assert!(lines.len() >= 4);
+        assert!(lines.iter().all(|l| text_width(&l.text) <= 120), "{lines:?}");
+        assert_eq!(lines.iter().map(|l| l.text.split(' ').count()).sum::<usize>(), 100);
+        // Japanese is joined without spaces and measured at two columns a character.
+        let ja: Vec<Word> = "鳥名前を呼ぶ".chars().enumerate().map(|(i, c)| w(i as f64 * 0.2, i as f64 * 0.2 + 0.2, &c.to_string())).collect();
+        assert_eq!(transcript_lines(&ja, &[])[0].text, "鳥名前を呼ぶ");
+    }
+
+    #[test]
+    fn transcript_lines_follow_whisper_segments_in_lyrics() {
+        // Sung lines with no punctuation and no pause between them (real small-model output).
+        let mut words = Vec::new();
+        let mut segments = Vec::new();
+        let mut t = 9.8;
+        for line in ["のどとったセイバーには", "はじめて知る感情を忘れ", "憧れもキスもすべて今"] {
+            segments.push(words.len());
+            for c in line.chars() {
+                words.push(w(t, t + 0.4, &c.to_string()));
+                t += 0.4;
+            }
+        }
+        let text: Vec<String> = transcript_lines(&words, &segments).into_iter().map(|l| l.text).collect();
+        assert_eq!(text, ["のどとったセイバーには", "はじめて知る感情を忘れ", "憧れもキスもすべて今"]);
+        // A segment that is only a word or two stays with the line before it.
+        let words = spoken("Oke. Jadi begini", 0.0);
+        assert_eq!(transcript_lines(&words, &[0, 1]).len(), 1);
+        // Whisper often stamps a segment's first words with one time; only the first word
+        // starts the segment.
+        let mut words = spoken("Pada tahun 1957 sinyal aneh muncul dari luar angkasa", 0.0);
+        for w in &mut words[..4] {
+            (w.start, w.end) = (0.0, 0.0);
+        }
+        assert_eq!(transcript_lines(&words, &[0]).len(), 1);
     }
 
     #[test]

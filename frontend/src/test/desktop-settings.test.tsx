@@ -341,7 +341,8 @@ describe("Desktop settings", () => {
     wrap(<DesktopSettingsPage />);
     const select = (await screen.findByLabelText("Bahasa subtitle")) as HTMLSelectElement;
     expect(select.value).toBe("");
-    expect(within(select).getByRole("option", { name: "Japanese" })).toBeTruthy();
+    // Named in the UI language ("Jepang" in Indonesian), not the core's English label.
+    expect(within(select).getByRole("option", { name: "Jepang" })).toBeTruthy();
     expect(select).toHaveAccessibleDescription(/agen AI baris demi baris/);
     await act(async () => {
       fireEvent.change(select, { target: { value: "ja" } });
@@ -350,6 +351,11 @@ describe("Desktop settings", () => {
     // Spoken languages offer auto-detect plus every language.
     const spoken = screen.getByLabelText("Bahasa video") as HTMLSelectElement;
     expect(Array.from(spoken.options).map((o) => o.value)).toEqual(["auto", "id", "ja"]);
+    expect(Array.from(spoken.options).map((o) => o.textContent)).toEqual([
+      "Deteksi otomatis",
+      "Indonesia",
+      "Jepang",
+    ]);
   });
 
   it("rolls back and reports a failed save", async () => {
@@ -400,5 +406,53 @@ describe("Studio form on desktop", { timeout: 20_000 }, () => {
     expect(input.url).toBe("https://youtu.be/abc");
     expect(input.options.agent).toBe("claude");
     expect(input.headers).toBeUndefined();
+  });
+
+  it("sets the project's video and subtitle language, starting from Settings", async () => {
+    // Radix Select scrolls and captures pointers, which jsdom lacks.
+    Element.prototype.scrollIntoView ??= () => {};
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    core({
+      get_studio_config: () => ({
+        provider: "agy",
+        providers: {},
+        whisper_language: "ja",
+        whisper_languages: ["auto", "id", "ja"],
+        whisper_language_labels: { auto: "Otomatis", id: "Indonesia", ja: "Japanese" },
+        subtitle_language: "id",
+        subtitle_languages: ["id", "ja"],
+        face_tracking: false,
+        subtitles_supported: true,
+        limits: { cooldown_seconds: 0 },
+      }),
+    });
+    const createJob = vi.fn().mockResolvedValue({ id: "new-job" });
+    mockUseJobs.mockReturnValue({ createJob, setActiveJobId: vi.fn(), jobs: [] });
+    wrap(<UploadPage />);
+
+    const spoken = await screen.findByLabelText(/^(Bahasa video|Video language)$/);
+    const subs = screen.getByLabelText(/^(Bahasa subtitle|Subtitle language)$/);
+    expect(spoken).toHaveTextContent(/(Jepang|Japanese)/);
+    expect(subs).toHaveTextContent(/(Indonesia|Indonesian)/);
+    // Translating subtitles explains who translates.
+    expect(screen.getByText(/diterjemahkan agen AI|translated line by line/)).toBeInTheDocument();
+
+    fireEvent.click(subs);
+    fireEvent.click(await screen.findByRole("option", { name: /Sama dengan|Same as/ }));
+    await waitFor(() => expect(subs).toHaveTextContent(/Sama dengan|Same as/));
+    expect(screen.queryByText(/diterjemahkan agen AI|translated line by line/)).toBeNull();
+
+    fireEvent.click(document.getElementById("tab-btn-url")!);
+    fireEvent.change(screen.getByPlaceholderText(/youtube|youtu/i), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    await act(async () => {
+      fireEvent.click(document.getElementById("start-ai-btn")!);
+    });
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    const options = createJob.mock.calls[0]![0].options;
+    expect(options.language).toBe("ja");
+    expect(options.subtitle_language).toBe("");
   });
 });

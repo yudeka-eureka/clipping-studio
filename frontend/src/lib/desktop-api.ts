@@ -156,6 +156,24 @@ export interface MediaHostView {
   };
 }
 
+/** One readable line of the whole-video transcript (times in seconds from the video start). */
+export interface TranscriptLine {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The transcript whisper made for the AI; see `get_transcript` in the Rust core. */
+export interface Transcript {
+  /** Spoken language code (detected, or the one the project asked for). */
+  language: string | null;
+  /** English name of `language`, for codes the webview cannot name. */
+  language_name: string | null;
+  model: string;
+  words: number;
+  lines: TranscriptLine[];
+}
+
 export type PublishMode = "addToQueue" | "shareNow" | "shareNext" | "customScheduled";
 
 export interface PublishInput {
@@ -198,4 +216,6 @@ export const desktopApi = {
     desktopInvoke<Job>("publish_clip", { jobId, clipId, body }),
   refreshPublish: (jobId: string, clipId: string) =>
     desktopInvoke<Job>("refresh_publish", { jobId, clipId }),
+  /** `null` until whisper has finished, or when the project has no transcript. */
+  getTranscript: (jobId: string) => desktopInvoke<Transcript | null>("get_transcript", { jobId }),
 };

@@ -29,18 +29,21 @@ function NavItem({
   icon,
   label,
   dot,
+  exact,
   onNavigate,
 }: {
   to: "/app" | "/app/clips" | "/app/settings";
   icon: string;
   label: string;
   dot?: boolean;
+  /** Active only on `to` itself, not on the pages below it. */
+  exact?: boolean;
   onNavigate?: () => void;
 }) {
   return (
     <Link
       to={to}
-      activeOptions={{ exact: to === "/app" }}
+      activeOptions={{ exact: to === "/app" || !!exact }}
       onClick={onNavigate}
       className={navBase}
       activeProps={{ className: navActive, "aria-current": "page" }}
@@ -68,6 +71,11 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
   const displayName = user?.display_name || user?.username || "Guest User";
   const userAvatar = user?.avatar_url || PROFILE_URL;
   const recentJobs = jobs.slice(0, 6);
+  // On a project page, the project's own entry in Recents is the highlighted one; Projects stays
+  // highlighted only when that project is not listed there.
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const openProject = projectIdFromPath(pathname);
+  const projectListed = !!openProject && recentJobs.some((j) => j.id === openProject);
 
   const handleLogout = async () => {
     onClose();
@@ -87,7 +95,13 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
       }`}
     >
       <div className="flex items-center justify-between gap-2 pb-space-lg shrink-0">
-        <Link to="/app" onClick={onClose} className="flex items-center gap-2 px-2 min-w-0">
+        {/* Exact: otherwise every /app page would announce the logo as the current page. */}
+        <Link
+          to="/app"
+          activeOptions={{ exact: true }}
+          onClick={onClose}
+          className="flex items-center gap-2 px-2 min-w-0"
+        >
           <img
             alt="Clipping Studio Logo"
             className="h-8 w-8 shrink-0 object-contain"
@@ -110,6 +124,7 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
           icon="video_library"
           label={t.sidebar.projects}
           dot={jobs.some(isActiveProject)}
+          exact={projectListed}
           onNavigate={onClose}
         />
         <NavItem to="/app" icon="movie_creation" label={t.sidebar.newClip} onNavigate={onClose} />
@@ -278,19 +293,26 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
   );
 }
 
+/** The project id on `/app/clips/<id>`, else `null`. */
+function projectIdFromPath(pathname: string): string | null {
+  const id = /^\/app\/clips\/([^/]+)\/?$/.exec(pathname)?.[1];
+  return id ? decodeURIComponent(id) : null;
+}
+
 /** Where the user is: Projects, Projects / <name>, New Project, or Settings. */
 function Breadcrumb() {
   const { t } = useI18n();
   const { jobs } = useJobs();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const projectId = /^\/app\/clips\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const projectId = projectIdFromPath(pathname);
 
   if (projectId) {
-    const job = jobs.find((j) => j.id === decodeURIComponent(projectId));
+    const job = jobs.find((j) => j.id === projectId);
     return (
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
         <Link
           to="/app/clips"
+          activeOptions={{ exact: true }}
           aria-label={t.header.back}
           title={t.header.back}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
@@ -299,6 +321,7 @@ function Breadcrumb() {
         </Link>
         <Link
           to="/app/clips"
+          activeOptions={{ exact: true }}
           className="hidden shrink-0 font-title-sm text-title-sm font-medium text-on-surface-variant hover:text-on-surface sm:inline"
         >
           {t.header.projects}

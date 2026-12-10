@@ -192,12 +192,13 @@ async fn clip_words(
     cancel: &CancellationToken,
 ) -> AppResult<Option<whisper::Transcript>> {
     let settings = state.settings()?;
+    let spoken = job.options.spoken_language(&settings.whisper_language);
     let job_dir = state.paths.job_dir(&job.id)?;
     let clips_dir = job_dir.join("clips");
     let (exact, lang) = if translate {
-        (clips_dir.join(format!("clip_{}.words.en.json", clip.id)), format!("{}>en", settings.whisper_language))
+        (clips_dir.join(format!("clip_{}.words.en.json", clip.id)), format!("{spoken}>en"))
     } else {
-        (clips_dir.join(format!("clip_{}.words.json", clip.id)), settings.whisper_language.clone())
+        (clips_dir.join(format!("clip_{}.words.json", clip.id)), spoken)
     };
     let key = whisper::CacheKey::new(clip.start, clip.end, &settings.whisper_model, &lang);
     if let Some(found) = whisper::cached_words(&exact, &job_dir.join(analyze::SOURCE_WORDS), &key) {
@@ -284,9 +285,10 @@ pub async fn render_clip(state: &Arc<AppState>, job_id: &str, clip_id: &str, can
 
     let face_crop = if face { face_crop(state, &job, &clip, &src, &clips_dir, &prog, cancel).await? } else { None };
     let lang_cfg = state.settings()?;
-    let target = if subs { lang_cfg.subtitle_language.clone() } else { String::new() };
+    let spoken = opts.spoken_language(&lang_cfg.whisper_language);
+    let target = if subs { opts.subtitle_language(&lang_cfg.subtitle_language) } else { String::new() };
     // English subtitles come from whisper itself, unless the speech is English already.
-    let wants_whisper_en = target == "en" && lang_cfg.whisper_language != "en";
+    let wants_whisper_en = target == "en" && spoken != "en";
     // Spoken words: transcribe the clip only for subtitles in the spoken language; silence removal
     // reuses a transcript if one exists.
     let words = if subs || trim {
@@ -294,7 +296,7 @@ pub async fn render_clip(state: &Arc<AppState>, job_id: &str, clip_id: &str, can
     } else {
         None
     };
-    let configured = (lang_cfg.whisper_language != "auto").then(|| lang_cfg.whisper_language.clone());
+    let configured = (spoken != "auto").then(|| spoken.clone());
     let heard = words.as_ref().and_then(|t| t.language.clone()).or(configured.clone());
     let english = if wants_whisper_en && heard.as_deref() != Some("en") {
         clip_words(state, &job, &clip, &src, &prog, true, true, cancel).await?

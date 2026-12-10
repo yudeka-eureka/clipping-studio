@@ -102,6 +102,7 @@ pub fn run() {
             commands::jobs::delete_clip,
             commands::jobs::export_clips,
             commands::jobs::open_job_folder,
+            commands::jobs::get_transcript,
             commands::agents::list_agents,
             commands::agents::connect_mcp,
             commands::agents::disconnect_mcp,

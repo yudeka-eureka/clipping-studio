@@ -88,6 +88,7 @@ pub async fn whisper_for(state: &AppState, job_id: &str, cancel: &CancellationTo
     let Some(cli) = state.tools.path(Tool::WhisperCli) else { return Ok(None) };
     let ffmpeg_bin = state.tools.require(Tool::Ffmpeg)?;
     let settings = state.settings()?;
+    let language = state.store.get(job_id)?.options.spoken_language(&settings.whisper_language);
     let name = settings.whisper_model.clone();
     if !whisper::model_ready(&state.paths.models_dir, &name) {
         let size = whisper::model_info(&name).map(|m| m.size as f64 / 1e6).unwrap_or(0.0);
@@ -111,7 +112,7 @@ pub async fn whisper_for(state: &AppState, job_id: &str, cancel: &CancellationTo
         ffmpeg: ffmpeg_bin,
         model,
         model_name: name,
-        language: settings.whisper_language,
+        language,
         translate: false,
     }))
 }

@@ -12,6 +12,7 @@ import { MCP_AGENT, desktopApi, usableAgents, type AgentScan } from "@/lib/deskt
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
 import { saveLastPreset, takePendingSource } from "@/lib/projects";
+import { languageLabel } from "@/lib/languages";
 import { isTauri } from "@/lib/runtime";
 import { buildSelectedAiHeaders, loadSelectedAiConfig, saveSelectedAiConfig } from "@/lib/settings";
 
@@ -37,6 +38,12 @@ const TAB_OFF =
   "px-3 sm:px-4 py-1.5 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
 
 type ProcessState = "idle" | "running" | "done";
+
+/** Desktop: language codes the core accepts, with its English labels as a naming fallback. */
+type LanguageChoices = { spoken: string[]; subtitle: string[]; labels: Record<string, string> };
+
+/** Radix Select items cannot have an empty value, so "same as the video" gets its own. */
+const SAME_LANGUAGE = "same";
 
 const MIN_CLIPS = 1;
 const MAX_CLIPS = 30;
@@ -139,7 +146,7 @@ export function UploadPage() {
   const navigate = useNavigate();
   const { createJob, setActiveJobId } = useJobs();
   const { requireAuth } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const desktop = isTauri();
   const fileInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<"file" | "url">("file");
@@ -153,6 +160,11 @@ export function UploadPage() {
   // Desktop: installed agent that picks the clips ("" = the default from Settings).
   const [agentScan, setAgentScan] = useState<AgentScan | null>(null);
   const [agentChoice, setAgentChoice] = useState("");
+  // Desktop: languages for this project, starting from the Settings defaults.
+  const [languages, setLanguages] = useState<LanguageChoices | null>(null);
+  const [spokenLanguage, setSpokenLanguage] = useState("auto");
+  /** "" = subtitles in the spoken language. */
+  const [subtitleLanguage, setSubtitleLanguage] = useState("");
   const [dragging, setDragging] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [viralityThreshold, setViralityThreshold] = useState(80);
@@ -291,6 +303,15 @@ export function UploadPage() {
           setFaceTrackingAvailable(true);
         }
         setSubtitlesSupported(cfg.subtitles_supported !== false);
+        if (desktop && cfg.whisper_languages?.length) {
+          setLanguages({
+            spoken: cfg.whisper_languages,
+            subtitle: cfg.subtitle_languages ?? [],
+            labels: cfg.whisper_language_labels ?? {},
+          });
+          setSpokenLanguage(cfg.whisper_language || "auto");
+          setSubtitleLanguage(cfg.subtitle_language ?? "");
+        }
         const prov = cfg.provider || "gemini";
         const model = cfg.model || cfg.providers?.[prov]?.model || "gemini-3.8-flash";
         setActiveAi({ provider: prov, model });
@@ -303,7 +324,7 @@ export function UploadPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [desktop]);
 
   useEffect(() => {
     if (cooldownLeft <= 0) return;
@@ -378,6 +399,10 @@ export function UploadPage() {
           ? { width: customWidthPx, height: customHeightPx }
           : undefined,
         ...(desktop && agentChoice ? { agent: agentChoice } : {}),
+        // Until the config arrives the core uses the Settings defaults.
+        ...(desktop && languages
+          ? { language: spokenLanguage, subtitle_language: subtitleLanguage }
+          : {}),
       };
       const job = await createJob({
         file: source === "file" && !desktop ? file : null,
@@ -1275,6 +1300,69 @@ export function UploadPage() {
                     )}
                   />
                 </div>
+                {desktop && languages && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <label
+                          htmlFor="studio-language"
+                          className="font-label-sm text-label-sm font-medium text-on-surface-variant"
+                        >
+                          {t.desktop.whisperLanguage}
+                        </label>
+                        <Dropdown
+                          id="studio-language"
+                          tone="container"
+                          size="md"
+                          icon="record_voice_over"
+                          value={spokenLanguage}
+                          onValueChange={setSpokenLanguage}
+                          options={languages.spoken.map((code) => ({
+                            value: code,
+                            label:
+                              code === "auto"
+                                ? t.desktop.languageAuto
+                                : languageLabel(code, locale, languages.labels[code]),
+                          }))}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <label
+                          htmlFor="studio-subtitle-language"
+                          className="font-label-sm text-label-sm font-medium text-on-surface-variant"
+                        >
+                          {t.desktop.subtitleLanguage}
+                        </label>
+                        <Dropdown
+                          id="studio-subtitle-language"
+                          tone="container"
+                          size="md"
+                          icon="subtitles"
+                          disabled={!subtitlesSupported}
+                          value={subtitleLanguage || SAME_LANGUAGE}
+                          onValueChange={(v) => setSubtitleLanguage(v === SAME_LANGUAGE ? "" : v)}
+                          options={[
+                            { value: SAME_LANGUAGE, label: t.desktop.subtitleLanguageSame },
+                            ...languages.subtitle.map((code) => ({
+                              value: code,
+                              label: languageLabel(code, locale, languages.labels[code]),
+                            })),
+                          ]}
+                        />
+                      </div>
+                    </div>
+                    {spokenLanguage === "auto" && (
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {t.desktop.languageAutoHint}
+                      </p>
+                    )}
+                    {subtitleLanguage && subtitleLanguage !== spokenLanguage && (
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {t.desktop.subtitleLanguageHint}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <label

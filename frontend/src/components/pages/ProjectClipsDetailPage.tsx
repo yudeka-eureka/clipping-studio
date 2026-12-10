@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { PublishDialog } from "@/components/desktop/PublishDialog";
+import { TranscriptPanel } from "@/components/desktop/TranscriptPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toggle } from "@/components/studio/Toggle";
 import { formatTimecode } from "@/lib/timecode";
 import { useAuth } from "@/lib/auth-context";
@@ -13,6 +15,10 @@ import { isTauri } from "@/lib/runtime";
 import { buildSelectedAiHeaders } from "@/lib/settings";
 
 type Filter = "all" | "viral" | "hook" | "broll";
+type PanelTab = "hook" | "transcript";
+
+const PANEL_TAB =
+  "gap-1 rounded-full px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-xs focus-visible:ring-primary";
 
 const CHIP_ON =
   "px-3 py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md font-medium shadow-xs cursor-pointer";
@@ -70,6 +76,8 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
   const [inMs, setInMs] = useState(0);
   const [outMs, setOutMs] = useState(30000);
   const [rendering, setRendering] = useState(false);
+  // Until a tab is picked: the transcript while there are no clips yet, then the AI's reasons.
+  const [pickedTab, setPickedTab] = useState<PanelTab | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -268,6 +276,77 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
     : activeJob.source
       ? getMediaUrl(activeJob.id, activeJob.source)
       : "";
+
+  const panelTab: PanelTab = pickedTab ?? (clips.length ? "hook" : "transcript");
+  const scoreChip = selectedClip?.score ? (
+    <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed text-xs font-bold shrink-0">
+      {locale === "id" ? "Skor" : "Score"} {Math.round(selectedClip.score)}/100
+    </span>
+  ) : null;
+
+  const hookBody =
+    !selectedClip && activeJob.status === "error" ? (
+      <div className="space-y-3">
+        <div className="p-3 rounded-lg bg-error-container text-on-error-container text-xs leading-relaxed">
+          <span className="font-semibold block mb-1">{t.clips.failed}</span>
+          {activeJob.error || t.clips.errorFallback}
+        </div>
+        {activeJob.logs && activeJob.logs.length > 0 && (
+          <div>
+            <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+              {t.clips.jobLogsTitle}
+            </span>
+            <div className="p-2.5 rounded-lg bg-surface-container text-[11px] font-mono text-on-surface-variant max-h-48 overflow-y-auto space-y-1">
+              {activeJob.logs.slice(-8).map((log, idx) => (
+                <div key={idx} className="break-words">
+                  &gt; {log.line}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    ) : (
+      <>
+        <div>
+          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+            {locale === "id" ? "Judul Klip" : "Clip Title"}
+          </span>
+          <p className="text-sm font-semibold text-on-surface">
+            {selectedClip?.title || (locale === "id" ? "Klip Tanpa Judul" : "Untitled Clip")}
+          </p>
+        </div>
+
+        {selectedClip?.reason && (
+          <div>
+            <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+              {locale === "id" ? "Alasan Viralitas" : "Virality Reason"}
+            </span>
+            <p className="text-xs text-on-surface-variant leading-relaxed bg-surface-container p-2.5 rounded-lg">
+              {selectedClip.reason}
+            </p>
+          </div>
+        )}
+
+        {selectedClip?.hashtags && selectedClip.hashtags.length > 0 && (
+          <div>
+            <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
+              Hashtags
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {selectedClip.hashtags.map((h, i) => (
+                <span
+                  key={i}
+                  className="px-2 py-0.5 rounded-md bg-surface-container-high text-primary font-mono text-xs"
+                >
+                  {h.startsWith("#") ? h : `#${h}`}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </>
+    );
 
   return (
     <>
@@ -498,88 +577,64 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
                 )}
               </div>
 
-              {/* Dynamic Transcript & Hook Insight Panel */}
-              <div className="xl:col-span-4 bg-surface-container-low border-t xl:border-t-0 xl:border-l border-outline-variant/40 flex flex-col h-full max-h-[460px]">
-                <div className="px-4 py-3 border-b border-outline-variant/40 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-[18px]">
-                      psychology
-                    </span>
-                    <span className="font-title-sm text-title-sm font-semibold text-on-surface">
-                      {locale === "id" ? "Hook AI & Alasan" : "AI Hook & Reason"}
-                    </span>
-                  </div>
-                  {selectedClip?.score && (
-                    <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed text-xs font-bold">
-                      {locale === "id" ? "Skor" : "Score"} {Math.round(selectedClip.score)}/100
-                    </span>
-                  )}
-                </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  {!selectedClip && activeJob.status === "error" ? (
-                    <div className="space-y-3">
-                      <div className="p-3 rounded-lg bg-error-container text-on-error-container text-xs leading-relaxed">
-                        <span className="font-semibold block mb-1">{t.clips.failed}</span>
-                        {activeJob.error || t.clips.errorFallback}
-                      </div>
-                      {activeJob.logs && activeJob.logs.length > 0 && (
-                        <div>
-                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                            {t.clips.jobLogsTitle}
+              {/* Hook insight panel (+ the whole transcript on desktop) */}
+              <div className="xl:col-span-4 bg-surface-container-low border-t xl:border-t-0 xl:border-l border-outline-variant/40 flex flex-col h-full min-h-0 max-h-[460px]">
+                {desktop ? (
+                  <Tabs
+                    value={panelTab}
+                    onValueChange={(v) => setPickedTab(v as PanelTab)}
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    <div className="px-3 py-2 border-b border-outline-variant/40 flex items-center justify-between gap-2">
+                      <TabsList className="h-auto bg-surface-container p-1 rounded-full">
+                        <TabsTrigger value="hook" className={PANEL_TAB}>
+                          <span
+                            className="material-symbols-outlined text-[16px]"
+                            aria-hidden="true"
+                          >
+                            psychology
                           </span>
-                          <div className="p-2.5 rounded-lg bg-surface-container text-[11px] font-mono text-on-surface-variant max-h-48 overflow-y-auto space-y-1">
-                            {activeJob.logs.slice(-8).map((log, idx) => (
-                              <div key={idx} className="break-words">
-                                &gt; {log.line}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                          {t.clips.aiHookReason}
+                        </TabsTrigger>
+                        <TabsTrigger value="transcript" className={PANEL_TAB}>
+                          <span
+                            className="material-symbols-outlined text-[16px]"
+                            aria-hidden="true"
+                          >
+                            subject
+                          </span>
+                          {t.project.transcriptTab}
+                        </TabsTrigger>
+                      </TabsList>
                     </div>
-                  ) : (
-                    <>
-                      <div>
-                        <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                          {locale === "id" ? "Judul Klip" : "Clip Title"}
+                    <TabsContent
+                      value="hook"
+                      className="relative mt-0 flex-1 min-h-0 overflow-y-auto p-4 space-y-3"
+                    >
+                      {/* Beside the short "Clip title" label: the tab row has no room for it. */}
+                      {scoreChip && <div className="absolute right-4 top-4">{scoreChip}</div>}
+                      {hookBody}
+                    </TabsContent>
+                    <TabsContent value="transcript" className="mt-0 flex min-h-0 flex-1 flex-col">
+                      <TranscriptPanel key={activeJob.id} job={activeJob} clip={selectedClip} />
+                    </TabsContent>
+                  </Tabs>
+                ) : (
+                  <>
+                    <div className="px-4 py-3 border-b border-outline-variant/40 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-primary text-[18px]">
+                          psychology
                         </span>
-                        <p className="text-sm font-semibold text-on-surface">
-                          {selectedClip?.title ||
-                            (locale === "id" ? "Klip Tanpa Judul" : "Untitled Clip")}
-                        </p>
+                        <span className="font-title-sm text-title-sm font-semibold text-on-surface">
+                          {t.clips.aiHookReason}
+                        </span>
                       </div>
-
-                      {selectedClip?.reason && (
-                        <div>
-                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                            {locale === "id" ? "Alasan Viralitas" : "Virality Reason"}
-                          </span>
-                          <p className="text-xs text-on-surface-variant leading-relaxed bg-surface-container p-2.5 rounded-lg">
-                            {selectedClip.reason}
-                          </p>
-                        </div>
-                      )}
-
-                      {selectedClip?.hashtags && selectedClip.hashtags.length > 0 && (
-                        <div>
-                          <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block mb-1">
-                            Hashtags
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {selectedClip.hashtags.map((h, i) => (
-                              <span
-                                key={i}
-                                className="px-2 py-0.5 rounded-md bg-surface-container-high text-primary font-mono text-xs"
-                              >
-                                {h.startsWith("#") ? h : `#${h}`}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                      {scoreChip}
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3">{hookBody}</div>
+                  </>
+                )}
               </div>
             </div>
           </div>

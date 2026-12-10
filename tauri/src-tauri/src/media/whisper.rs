@@ -172,13 +172,24 @@ fn is_marker(word: &str) -> bool {
 /// own word: otherwise a whole Japanese sentence would become one 8-second "word".
 /// Punctuation never stretches a word's timing, and words without letters or digits are dropped.
 pub fn words_from_json(json: &Value, offset: f64) -> Vec<Word> {
+    words_and_segments(json, offset).0
+}
+
+/// Words, plus the index of each whisper segment's first word. Segments are how whisper itself
+/// split the speech (a sentence, a sung line), which punctuation alone does not show for lyrics
+/// or for scripts without spaces. (Indices, not times: whisper often gives several words of a
+/// segment the same start time.)
+pub fn words_and_segments(json: &Value, offset: f64) -> (Vec<Word>, Vec<usize>) {
     struct Acc {
         word: Word,
         wordy: bool,
     }
     let mut done: Vec<Acc> = Vec::new();
     let mut current: Option<Acc> = None;
+    // Index into `done` where each segment's words begin.
+    let mut seg_first: Vec<usize> = Vec::new();
     for seg in json["transcription"].as_array().into_iter().flatten() {
+        seg_first.push(done.len());
         for tok in seg["tokens"].as_array().into_iter().flatten() {
             let text = tok["text"].as_str().unwrap_or_default();
             if text.trim().is_empty() || text.starts_with("[_") {
@@ -213,10 +224,25 @@ pub fn words_from_json(json: &Value, offset: f64) -> Vec<Word> {
         // A new segment always starts a new word.
         done.extend(current.take());
     }
-    done.into_iter()
-        .filter(|a| a.wordy && !is_marker(&a.word.word))
-        .map(|a| Word { start: round3(a.word.start), end: round3(a.word.end), word: a.word.word })
-        .collect()
+    let mut words = Vec::new();
+    let mut starts = Vec::new();
+    let mut boundaries = seg_first.into_iter().peekable();
+    // Set at a segment boundary until the segment's first kept word (markers are dropped).
+    let mut new_segment = false;
+    for (i, a) in done.into_iter().enumerate() {
+        while boundaries.next_if(|&b| b <= i).is_some() {
+            new_segment = true;
+        }
+        if !a.wordy || is_marker(&a.word.word) {
+            continue;
+        }
+        let word = Word { start: round3(a.word.start), end: round3(a.word.end), word: a.word.word };
+        if std::mem::take(&mut new_segment) {
+            starts.push(words.len());
+        }
+        words.push(word);
+    }
+    (words, starts)
 }
 
 fn round3(x: f64) -> f64 {
@@ -260,6 +286,28 @@ pub fn words_in(words: &[Word], start: f64, end: f64) -> Vec<Word> {
 pub struct Transcript {
     pub words: Vec<Word>,
     pub language: Option<String>,
+    /// Index in `words` of each whisper segment's first word (empty in older caches).
+    pub segments: Vec<usize>,
+}
+
+impl Transcript {
+    /// The words whose middle falls inside `[start, end]` (like [`words_in`]), keeping the
+    /// segment starts among them.
+    pub fn slice(&self, start: f64, end: f64) -> Transcript {
+        let mut first = self.segments.iter().copied().collect::<std::collections::HashSet<_>>();
+        let mut out = Transcript { language: self.language.clone(), ..Transcript::default() };
+        for (i, w) in self.words.iter().enumerate() {
+            let mid = (w.start + w.end) / 2.0;
+            if mid < start || mid > end {
+                continue;
+            }
+            if first.remove(&i) {
+                out.segments.push(out.words.len());
+            }
+            out.words.push(w.clone());
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -363,7 +411,8 @@ impl Whisper {
             let json: Value = serde_json::from_slice(&std::fs::read(&json_path)?)?;
             on_progress(1.0);
             let heard = if language == "auto" { detected_language(&log.join("\n")) } else { Some(language) };
-            Ok(Transcript { words: words_in(&words_from_json(&json, a0), start, end), language: heard })
+            let (words, segments) = words_and_segments(&json, a0);
+            Ok(Transcript { words, segments, language: heard }.slice(start, end))
         }
         .await;
         let _ = std::fs::remove_file(&wav);
@@ -397,11 +446,14 @@ struct CacheFile {
     /// Added for desktop subtitle translation; older files (and the web backend's) lack it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     language: Option<String>,
+    /// Added for the project transcript view; older files lack it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    segments: Vec<usize>,
 }
 
 pub fn read_cache(path: &Path) -> Option<(CacheKey, Transcript)> {
     let data: CacheFile = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    Some((data.key, Transcript { words: data.words, language: data.language }))
+    Some((data.key, Transcript { words: data.words, language: data.language, segments: data.segments }))
 }
 
 pub fn write_cache(path: &Path, key: &CacheKey, transcript: &Transcript) -> AppResult<()> {
@@ -409,6 +461,7 @@ pub fn write_cache(path: &Path, key: &CacheKey, transcript: &Transcript) -> AppR
         key: key.clone(),
         words: transcript.words.clone(),
         language: transcript.language.clone(),
+        segments: transcript.segments.clone(),
     })?;
     let tmp = path.with_extension("json.part");
     std::fs::write(&tmp, body)?;
@@ -426,7 +479,7 @@ pub fn cached_words(exact: &Path, source: &Path, key: &CacheKey) -> Option<Trans
     }
     let (k, t) = read_cache(source)?;
     (k.model == key.model && k.lang == key.lang && k.start <= key.start + 0.01 && k.end + 0.01 >= key.end)
-        .then(|| Transcript { words: words_in(&t.words, key.start, key.end), language: t.language })
+        .then(|| t.slice(key.start, key.end))
 }
 
 #[cfg(test)]
@@ -452,6 +505,26 @@ mod tests {
             got,
             vec![("And", 10.32, 10.37), ("so,", 10.37, 10.53), ("Indonesia!", 10.9, 11.3), ("Kita", 12.0, 12.3)]
         );
+    }
+
+    #[test]
+    fn keeps_where_whisper_started_each_segment() {
+        let json = json!({ "transcription": [
+            { "tokens": [tok("[_BEG_]", 0, 0), tok(" And", 320, 370), tok(" so.", 370, 530)] },
+            // Nothing but markers: no words, so no segment start either.
+            { "tokens": [tok("[_BEG_]", 600, 600), tok("[_TT_50]", 650, 650)] },
+            // A music note is not a word; the segment starts at the first real one.
+            { "tokens": [tok(" ♪", 1900, 2000), tok(" Kita", 2000, 2300), tok(" lagi", 2300, 2500)] }
+        ]});
+        let (words, segments) = words_and_segments(&json, 10.0);
+        assert_eq!(words.len(), 4);
+        assert_eq!(segments, [0, 2]);
+        assert_eq!((words[0].word.as_str(), words[2].word.as_str()), ("And", "Kita"));
+        let t = Transcript { words, segments, language: None };
+        let part = t.slice(11.9, 13.0);
+        assert_eq!((part.words.len(), part.segments), (2, vec![0]));
+        assert!(t.slice(12.2, 13.0).segments.is_empty(), "Kita is outside, so its segment start is too");
+        assert_eq!(t.slice(20.0, 30.0), Transcript::default());
     }
 
     #[test]
@@ -487,7 +560,7 @@ mod tests {
         let clip = dir.path().join("clip_a.words.json");
         let w = |s: f64, e: f64, t: &str| Word { start: s, end: e, word: t.into() };
         let words = vec![w(1.0, 1.4, "satu"), w(5.0, 5.4, "dua"), w(9.0, 9.6, "tiga")];
-        let t = |words: &[Word]| Transcript { words: words.to_vec(), language: Some("id".into()) };
+        let t = |words: &[Word]| Transcript { words: words.to_vec(), language: Some("id".into()), segments: Vec::new() };
         write_cache(&source, &CacheKey::new(0.0, 60.0, "small", "auto"), &t(&words)).unwrap();
         let key = CacheKey::new(4.0, 10.0, "small", "auto");
         let sliced = cached_words(&clip, &source, &key).unwrap();
@@ -529,7 +602,7 @@ mod tests {
             language: std::env::var("CLIPPING_WHISPER_LANGUAGE").unwrap_or_else(|_| "auto".into()),
             translate: std::env::var_os("CLIPPING_WHISPER_TRANSLATE").is_some(),
         };
-        let Transcript { words, language } = w
+        let Transcript { words, language, .. } = w
             .transcribe(Path::new(&audio), (2.0, 9.0), "", dir.path(), &|p| eprintln!("progress {p:.2}"), &CancellationToken::new())
             .await
             .unwrap();

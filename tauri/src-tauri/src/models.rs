@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::media::languages;
+
 /// Output aspect ratios and their render size. `None` keeps the source ratio.
 pub const ASPECTS: &[(&str, Option<(u32, u32)>)] = &[
     ("9:16", Some((1080, 1920))),
@@ -133,6 +135,11 @@ pub struct JobOptions {
     pub model: Option<String>,
     /// `video` (send a proxy to video-capable agents) or `keyframes` (transcript + frames only).
     pub analysis_mode: Option<String>,
+    /// Spoken language for whisper (`auto` or a code). `None` (projects made before this
+    /// option existed) means the app setting.
+    pub language: Option<String>,
+    /// Subtitle language: `Some("")` = the spoken language, `None` = the app setting.
+    pub subtitle_language: Option<String>,
 }
 
 impl Default for JobOptions {
@@ -155,11 +162,23 @@ impl Default for JobOptions {
             agent: None,
             model: None,
             analysis_mode: None,
+            language: None,
+            subtitle_language: None,
         }
     }
 }
 
 impl JobOptions {
+    /// Spoken language for whisper: this project's choice, else `fallback` (the app setting).
+    pub fn spoken_language(&self, fallback: &str) -> String {
+        self.language.clone().unwrap_or_else(|| fallback.to_string())
+    }
+
+    /// Subtitle language (`""` = the spoken language): this project's choice, else `fallback`.
+    pub fn subtitle_language(&self, fallback: &str) -> String {
+        self.subtitle_language.clone().unwrap_or_else(|| fallback.to_string())
+    }
+
     /// Clamp user input the same way the web backend does (`main.py::create_job`).
     pub fn normalized(mut self) -> JobOptions {
         self.num_clips = self.num_clips.clamp(1, 15);
@@ -179,6 +198,13 @@ impl JobOptions {
             if mode != "video" && mode != "keyframes" {
                 self.analysis_mode = None;
             }
+        }
+        // Unknown codes fall back to the app setting rather than failing the project.
+        if self.language.as_deref().is_some_and(|l| !languages::is_spoken(l) || l.is_empty()) {
+            self.language = None;
+        }
+        if self.subtitle_language.as_deref().is_some_and(|l| !l.is_empty() && (l == "auto" || !languages::is_spoken(l))) {
+            self.subtitle_language = None;
         }
         self
     }

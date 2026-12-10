@@ -5,15 +5,16 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::State;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::auth::require_auth;
 use crate::error::{AppError, AppResult};
-use crate::models::{clip_status, is_known_aspect, status, Clip, Job, JobOptions, SourceType, LAYOUTS};
-use crate::pipeline::{self, source, RunRequest};
+use crate::media::{languages, whisper};
+use crate::models::{clip_status, is_known_aspect, status, Caption, Clip, Job, JobOptions, SourceType, LAYOUTS};
+use crate::pipeline::{self, analyze, source, subtitles, RunRequest};
 use crate::state::AppState;
 use crate::storage::settings::AppSettings;
 
@@ -109,6 +110,14 @@ pub fn job_options(raw: Value, settings: &AppSettings) -> AppResult<JobOptions> 
     }
     if options.analysis_mode.is_none() {
         options.analysis_mode = Some(settings.analysis_mode.clone());
+    }
+    // Record the languages on the project, so changing Settings later does not change how an
+    // existing project is transcribed or subtitled.
+    if options.language.is_none() {
+        options.language = Some(settings.whisper_language.clone());
+    }
+    if options.subtitle_language.is_none() {
+        options.subtitle_language = Some(settings.subtitle_language.clone());
     }
     options.retention_hours = (settings.job_retention_hours > 0).then_some(settings.job_retention_hours);
     Ok(options)
@@ -437,6 +446,39 @@ pub async fn export_clips(state: State<'_, Arc<AppState>>, job_id: String, dest:
     Ok(dest_path.display().to_string())
 }
 
+/// The whole-video transcript whisper made for the AI, as readable lines.
+#[derive(Debug, Serialize)]
+pub struct TranscriptView {
+    /// Spoken language: what whisper detected, else what the project asked for.
+    pub language: Option<String>,
+    /// English name of `language` ("Japanese"), for when the UI has no name for the code.
+    pub language_name: Option<&'static str>,
+    pub model: String,
+    pub words: usize,
+    pub lines: Vec<Caption>,
+}
+
+pub fn transcript_view(path: &std::path::Path) -> Option<TranscriptView> {
+    let (key, transcript) = whisper::read_cache(path)?;
+    let language = transcript.language.clone().or_else(|| (key.lang != "auto").then(|| key.lang.clone()));
+    Some(TranscriptView {
+        language_name: language.as_deref().and_then(languages::name),
+        language,
+        model: key.model,
+        words: transcript.words.len(),
+        lines: subtitles::transcript_lines(&transcript.words, &transcript.segments),
+    })
+}
+
+/// `None` until whisper has finished, and for projects analysed without a transcript (no
+/// speech, or an agent that watched the video while whisper was missing).
+#[tauri::command]
+pub async fn get_transcript(state: State<'_, Arc<AppState>>, job_id: String) -> AppResult<Option<TranscriptView>> {
+    state.store.get(&job_id)?;
+    let path = state.paths.job_dir(&job_id)?.join(analyze::SOURCE_WORDS);
+    Ok(transcript_view(&path))
+}
+
 /// Open the project folder, or reveal one of its files (`relative`, e.g. a clip) in the file manager.
 #[tauri::command]
 pub async fn open_job_folder(
@@ -506,6 +548,77 @@ mod tests {
         assert_eq!(explicit.model.as_deref(), Some("gemini-3-pro"));
         assert!(job_options(Value::Null, &settings).is_ok());
         assert!(job_options(json!({ "num_clips": "many" }), &settings).is_err());
+    }
+
+    #[test]
+    fn projects_record_their_languages() {
+        let settings = AppSettings { whisper_language: "id".into(), subtitle_language: "en".into(), ..AppSettings::default() };
+        // Not chosen: the Settings defaults are written into the project.
+        let o = job_options(json!({}), &settings).unwrap();
+        assert_eq!((o.language.as_deref(), o.subtitle_language.as_deref()), (Some("id"), Some("en")));
+        // Chosen on the Studio page; "" = subtitles in the spoken language.
+        let o = job_options(json!({ "language": "ja", "subtitle_language": "" }), &settings).unwrap();
+        assert_eq!((o.language.as_deref(), o.subtitle_language.as_deref()), (Some("ja"), Some("")));
+        assert_eq!((o.spoken_language("id"), o.subtitle_language("en")), ("ja".to_string(), String::new()));
+        // Unknown codes fall back to Settings instead of failing; subtitles are never "auto".
+        let o = job_options(json!({ "language": "klingon", "subtitle_language": "auto" }), &settings).unwrap();
+        assert_eq!((o.language.as_deref(), o.subtitle_language.as_deref()), (Some("id"), Some("en")));
+        // Projects stored before the option existed use whatever Settings says now.
+        let old: JobOptions = serde_json::from_value(json!({ "num_clips": 3 })).unwrap();
+        assert_eq!((old.spoken_language("auto"), old.subtitle_language("")), ("auto".to_string(), String::new()));
+    }
+
+    #[test]
+    fn transcript_is_read_from_the_whisper_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(analyze::SOURCE_WORDS);
+        assert!(transcript_view(&path).is_none(), "no transcript yet");
+        let words = ["Halo", "semuanya."].iter().enumerate()
+            .map(|(i, w)| crate::models::Word { start: i as f64 * 0.4, end: i as f64 * 0.4 + 0.3, word: w.to_string() })
+            .collect::<Vec<_>>();
+        let key = whisper::CacheKey::new(0.0, 60.0, "small", "auto");
+        let t = whisper::Transcript { words: words.clone(), language: Some("id".into()), segments: vec![0] };
+        whisper::write_cache(&path, &key, &t).unwrap();
+        let view = transcript_view(&path).unwrap();
+        assert_eq!((view.language.as_deref(), view.language_name), (Some("id"), Some("Indonesian")));
+        assert_eq!((view.model.as_str(), view.words), ("small", 2));
+        assert_eq!(view.lines.len(), 1);
+        assert_eq!(view.lines[0].text, "Halo semuanya.");
+        // A transcript made with a fixed language and no detection reports that language.
+        let key = whisper::CacheKey::new(0.0, 60.0, "small", "ja");
+        whisper::write_cache(&path, &key, &whisper::Transcript { words, ..Default::default() }).unwrap();
+        assert_eq!(transcript_view(&path).unwrap().language.as_deref(), Some("ja"));
+    }
+
+    /// Real whisper on the first minute of `CLIPPING_WHISPER_AUDIO`, through the same cache file
+    /// and view the project page reads.
+    #[tokio::test]
+    #[ignore = "runs whisper-cli; set CLIPPING_WHISPER_CLI, _MODEL, _AUDIO (and _LANGUAGE)"]
+    async fn live_transcript() {
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k}"));
+        let dir = tempfile::tempdir().unwrap();
+        let w = whisper::Whisper {
+            cli: env("CLIPPING_WHISPER_CLI").into(),
+            ffmpeg: which::which("ffmpeg").unwrap(),
+            model: env("CLIPPING_WHISPER_MODEL").into(),
+            model_name: "small".into(),
+            language: std::env::var("CLIPPING_WHISPER_LANGUAGE").unwrap_or_else(|_| "auto".into()),
+            translate: false,
+        };
+        let audio = env("CLIPPING_WHISPER_AUDIO");
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let transcript =
+            w.transcribe(std::path::Path::new(&audio), (0.0, 60.0), "", dir.path(), &|_| {}, &cancel).await.unwrap();
+        let path = dir.path().join(analyze::SOURCE_WORDS);
+        whisper::write_cache(&path, &whisper::CacheKey::new(0.0, 60.0, "small", &w.language), &transcript).unwrap();
+        let view = transcript_view(&path).unwrap();
+        eprintln!("{} ({:?}), {} words", view.language.as_deref().unwrap_or("?"), view.language_name, view.words);
+        for l in &view.lines {
+            eprintln!("[{:6.2} → {:6.2}] {}", l.start, l.end, l.text);
+        }
+        assert!(view.words > 20 && !view.lines.is_empty());
+        assert!(view.lines.windows(2).all(|p| p[0].start <= p[1].start), "lines in time order");
+        assert!(view.lines.iter().all(|l| crate::media::languages::text_width(&l.text) <= 128));
     }
 
     #[test]

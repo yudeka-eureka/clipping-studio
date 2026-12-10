@@ -17,6 +17,7 @@ import {
   type McpTargetStatus,
 } from "@/lib/desktop-api";
 import { useI18n } from "@/lib/i18n";
+import { languageLabel } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 import { PublishingSettings } from "@/components/desktop/PublishingSettings";
 import {
@@ -599,7 +600,9 @@ export function DesktopSettingsPage() {
               >
                 {(config?.whisper_languages ?? [settings.whisper_language]).map((l) => (
                   <option key={l} value={l}>
-                    {config?.whisper_language_labels?.[l] ?? l}
+                    {l === "auto"
+                      ? t.desktop.languageAuto
+                      : languageLabel(l, locale, config?.whisper_language_labels?.[l])}
                   </option>
                 ))}
               </select>
@@ -616,7 +619,7 @@ export function DesktopSettingsPage() {
                   <option value="">{t.desktop.subtitleLanguageSame}</option>
                   {(config?.subtitle_languages ?? []).map((l) => (
                     <option key={l} value={l}>
-                      {config?.whisper_language_labels?.[l] ?? l}
+                      {languageLabel(l, locale, config?.whisper_language_labels?.[l])}
                     </option>
                   ))}
                 </select>
