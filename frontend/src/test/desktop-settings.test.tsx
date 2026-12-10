@@ -195,6 +195,21 @@ function core(overrides: Record<string, (args: Record<string, unknown>) => unkno
           limits: { cooldown_seconds: 0 },
           paths: { data_dir: "/d", jobs_dir: "/d/jobs", branding_dir: "/d/b", sep: "/" },
         };
+      case "buffer_accounts":
+        return { accounts: [] };
+      case "get_media_host":
+        return {
+          provider: "",
+          cloudinary: { cloud_name: "", api_key: "", has_api_secret: false, configured: false },
+          r2: {
+            account_id: "",
+            access_key_id: "",
+            has_secret_access_key: false,
+            bucket: "",
+            public_url: "",
+            configured: false,
+          },
+        };
       default:
         throw { kind: "not_found", status: 404, message: `unexpected ${cmd}` };
     }
@@ -303,9 +318,7 @@ describe("Desktop settings", () => {
   it("lets yt-dlp read YouTube cookies from a chosen browser", async () => {
     core();
     wrap(<DesktopSettingsPage />);
-    const select = (await screen.findByLabelText(
-      /Cookies YouTube|YouTube cookies/,
-    )) as HTMLSelectElement;
+    const select = (await screen.findByLabelText("Cookies YouTube")) as HTMLSelectElement;
     expect(select.value).toBe("");
     await act(async () => {
       fireEvent.change(select, { target: { value: "firefox" } });

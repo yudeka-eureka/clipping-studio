@@ -116,6 +116,11 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_usage_job ON usage_records(job_id);
     "#,
+    // v2: last 4 characters of each Buffer key, so Settings can tell accounts apart without
+    // reading the keychain.
+    r#"
+    ALTER TABLE buffer_accounts ADD COLUMN key_hint TEXT NOT NULL DEFAULT '';
+    "#,
 ];
 
 #[derive(Clone)]

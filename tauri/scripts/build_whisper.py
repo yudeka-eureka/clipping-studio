@@ -4,7 +4,7 @@
     python tauri/scripts/build_whisper.py --target aarch64-apple-darwin
     python tauri/scripts/build_whisper.py --vulkan         # GPU (Vulkan SDK must be installed)
 
-Output: tauri/src-tauri/binaries/whisper-cli-<target-triple>[.exe], the naming Tauri's
+Output: tauri/src-tauri/binaries/clipping-whisper-<target-triple>[.exe], the naming Tauri's
 `bundle.externalBin` expects. Static build (no shared ggml libraries to ship next to it).
 Needs git, cmake and a C++ compiler; Ninja is used when available.
 """
@@ -55,6 +55,9 @@ def main() -> None:
         "-DWHISPER_SDL2=OFF",
         # Portable CPU code: the binary must run on users' machines, not just the build host.
         "-DGGML_NATIVE=OFF",
+        # ggml's own thread pool instead of OpenMP: no libgomp (Linux) or vcomp140.dll (Windows)
+        # to ship next to the sidecar.
+        "-DGGML_OPENMP=OFF",
     ]
     if target.startswith("x86_64"):
         # AVX2 baseline (Intel Haswell / AMD Zen and newer, 2013+): several times faster than the
@@ -82,11 +85,14 @@ def main() -> None:
     if built is None:
         sys.exit("whisper-cli was not produced; see the build output above")
     BINARIES.mkdir(parents=True, exist_ok=True)
-    dst = BINARIES / f"whisper-cli-{target}{exe}"
+    dst = BINARIES / f"clipping-whisper-{target}{exe}"
     shutil.copy2(built, dst)
-    out = subprocess.run([str(dst), "--help"], capture_output=True, text=True)
-    if "--output-json-full" not in (out.stdout + out.stderr):
-        sys.exit("built whisper-cli does not look right (no --output-json-full in --help)")
+    if target == host_triple():
+        out = subprocess.run([str(dst), "--help"], capture_output=True, text=True)
+        if "--output-json-full" not in (out.stdout + out.stderr):
+            sys.exit("built whisper-cli does not look right (no --output-json-full in --help)")
+    else:
+        print(f"cross build for {target}: skipping the --help check")
     print(f"built {dst}")
 
 

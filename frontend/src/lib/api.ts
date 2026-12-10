@@ -52,7 +52,33 @@ export interface Clip {
   vtt: string | null;
   stage?: string;
   version?: number;
-  publish_status?: Record<string, unknown>;
+  /** Latest posting attempt (Buffer). */
+  publish?: ClipPublish | null;
+}
+
+export interface ClipPublishResult {
+  channel_id: string;
+  channel: string;
+  service: string;
+  account_id?: string | null;
+  account?: string | null;
+  ok: boolean;
+  post_id?: string;
+  status?: string | null;
+  due_at?: string | null;
+  sent_at?: string | null;
+  link?: string | null;
+  error?: string | null;
+}
+
+export interface ClipPublish {
+  status: "uploading" | "posting" | "done" | "error";
+  progress: number;
+  error: string | null;
+  results: ClipPublishResult[];
+  mode?: string;
+  due_at?: string | null;
+  started_at?: number;
 }
 
 export interface JobLog {

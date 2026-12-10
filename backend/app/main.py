@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import logging
 import os
 import re
 import shutil
@@ -37,6 +38,8 @@ JOB_COOLDOWN_SECONDS = max(0, int(os.environ.get("JOB_COOLDOWN_SECONDS", "15")))
 JOB_RATE_LIMIT = 1
 JOB_RATE_WINDOW_SECONDS = max(1, JOB_COOLDOWN_SECONDS)
 job_rate_limiter = ratelimit.JobRateLimiter(JOB_RATE_LIMIT, JOB_RATE_WINDOW_SECONDS)
+# Aplikasi desktop mengirim heartbeat sekali sehari; batas per IP hanya menahan banjir request.
+heartbeat_rate_limiter = ratelimit.JobRateLimiter(120, 3600)
 SESSION_COOKIE = security.SESSION_COOKIE
 USER_TOKEN_COOKIE = security.USER_TOKEN_COOKIE
 AI_CREDS_COOKIE = security.AI_CREDS_COOKIE
@@ -1334,6 +1337,53 @@ async def refresh_publish(job_id: str, clip_id: str):
                      link=st.get("externalLink"), error=(st.get("error") or {}).get("message"))
     await store.publish(job)
     return pub
+
+
+# ---------- Telemetri desktop (non-sensitif) ----------
+
+DESKTOP_OS = {"linux", "macos", "windows"}
+DESKTOP_ARCH = {"x86_64", "aarch64"}
+APP_VERSION_RE = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}(?:[-+][0-9A-Za-z.-]{1,20})?$")
+
+
+class DesktopHeartbeatIn(BaseModel):
+    # Field lain ditolak: heartbeat tidak boleh membawa path, judul video, atau kredensial.
+    model_config = {"extra": "forbid"}
+
+    install_id: str
+    app_version: str
+    os: str
+    arch: str
+    user_id: int | None = None
+
+
+@app.post("/api/telemetry/desktop-heartbeat")
+async def desktop_heartbeat(request: Request, body: DesktopHeartbeatIn):
+    """Hitung instalasi aplikasi desktop. Akun hanya ditautkan kalau `user_id` cocok dengan token
+    yang dikirim, jadi klien tidak bisa menautkan instalasi ke akun orang lain."""
+    allowed, retry_after = heartbeat_rate_limiter.allow(f"ip:{get_client_ip(request)}")
+    if not allowed:
+        raise HTTPException(429, "Terlalu banyak heartbeat.", headers={"Retry-After": str(retry_after)})
+    try:
+        install_id = str(UUID(body.install_id))
+    except ValueError:
+        raise HTTPException(422, "install_id harus UUID.")
+    if not APP_VERSION_RE.match(body.app_version):
+        raise HTTPException(422, "app_version tidak valid.")
+    if body.os not in DESKTOP_OS or body.arch not in DESKTOP_ARCH:
+        raise HTTPException(422, "os/arch tidak dikenal.")
+    user_id = None
+    if body.user_id is not None:
+        user = CURRENT_USER.get() or resolve_user_from_request(request)
+        if user and int(user["id"]) == body.user_id:
+            user_id = body.user_id
+    try:
+        await asyncio.to_thread(db.record_desktop_heartbeat, install_id, body.app_version, body.os,
+                                body.arch, user_id)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("desktop heartbeat not stored")
+        raise HTTPException(503, "Heartbeat tidak tersimpan. Coba lagi nanti.")
+    return {"ok": True, "linked": user_id is not None}
 
 
 # ---------- File media (mendukung Range request untuk seek video) ----------

@@ -2,6 +2,7 @@
  * Typed wrappers for desktop-only core commands: installed AI agents, MCP registration,
  * System Doctor, and app settings. Call only when `isTauri()` is true.
  */
+import type { Job } from "./api";
 import { desktopInvoke } from "./desktop";
 
 export type AgentId = "agy" | "claude" | "codex" | "gemini";
@@ -102,6 +103,67 @@ export function usableAgents(scan: AgentScan | null): AgentInfo[] {
   return (scan?.agents ?? []).filter((a) => a.status === "ready" || a.status === "needs_login");
 }
 
+export interface BufferAccount {
+  id: string;
+  label: string;
+  /** Last 4 characters of the API key, e.g. "…a1b2". */
+  key_hint: string;
+}
+
+export interface BufferChannel {
+  id: string;
+  /** `accountId:channelId`, unique across accounts. */
+  key: string;
+  name: string;
+  displayName?: string | null;
+  service: string;
+  avatar?: string | null;
+  isDisconnected: boolean;
+  isLocked: boolean;
+  supportsVideo: boolean;
+  organization: string;
+  account_id: string;
+  account: string;
+}
+
+export interface BufferChannels {
+  channels: BufferChannel[];
+  /** Accounts that failed (revoked key, quota) while others worked. */
+  errors: string[];
+  accounts: BufferAccount[];
+}
+
+export type MediaHostProvider = "cloudinary" | "r2";
+
+/** Non-secret view of the video host settings (secrets only report whether they are set). */
+export interface MediaHostView {
+  provider: MediaHostProvider | "";
+  cloudinary: {
+    cloud_name: string;
+    api_key: string;
+    has_api_secret: boolean;
+    configured: boolean;
+  };
+  r2: {
+    account_id: string;
+    access_key_id: string;
+    has_secret_access_key: boolean;
+    bucket: string;
+    public_url: string;
+    configured: boolean;
+  };
+}
+
+export type PublishMode = "addToQueue" | "shareNow" | "shareNext" | "customScheduled";
+
+export interface PublishInput {
+  channel_ids: string[];
+  text: string;
+  mode: PublishMode;
+  /** ISO 8601 with a timezone; only for `customScheduled`. */
+  due_at?: string | null;
+}
+
 export const desktopApi = {
   listAgents: (refresh = false) => desktopInvoke<AgentScan>("list_agents", { refresh }),
   connectMcp: (target: McpTarget) => desktopInvoke<AgentScan>("connect_mcp", { target }),
@@ -110,4 +172,28 @@ export const desktopApi = {
   getSettings: () => desktopInvoke<DesktopSettings>("get_settings"),
   updateSettings: (patch: Partial<DesktopSettings>) =>
     desktopInvoke<DesktopSettings>("update_settings", { patch }),
+
+  bufferAccounts: () => desktopInvoke<{ accounts: BufferAccount[] }>("buffer_accounts"),
+  addBufferAccount: (label: string, apiKey: string) =>
+    desktopInvoke<{ added: { id: string; label: string }; accounts: BufferAccount[] }>(
+      "add_buffer_account",
+      { label, apiKey },
+    ),
+  renameBufferAccount: (accountId: string, label: string) =>
+    desktopInvoke<{ accounts: BufferAccount[] }>("rename_buffer_account", { accountId, label }),
+  removeBufferAccount: (accountId: string) =>
+    desktopInvoke<{ accounts: BufferAccount[] }>("remove_buffer_account", { accountId }),
+  bufferChannels: (refresh = false, accountId: string | null = null) =>
+    desktopInvoke<BufferChannels>("buffer_channels", { refresh, accountId }),
+  getMediaHost: () => desktopInvoke<MediaHostView>("get_media_host"),
+  saveMediaHost: (provider: MediaHostProvider, credentials: Record<string, string>) =>
+    desktopInvoke<MediaHostView>("save_media_host", { provider, credentials }),
+  removeMediaHost: (provider: MediaHostProvider) =>
+    desktopInvoke<MediaHostView>("remove_media_host", { provider }),
+  testMediaHost: (provider: MediaHostProvider) =>
+    desktopInvoke<{ ok: boolean; message: string }>("test_media_host", { provider }),
+  publishClip: (jobId: string, clipId: string, body: PublishInput) =>
+    desktopInvoke<Job>("publish_clip", { jobId, clipId, body }),
+  refreshPublish: (jobId: string, clipId: string) =>
+    desktopInvoke<Job>("refresh_publish", { jobId, clipId }),
 };

@@ -1,5 +1,5 @@
 {
   "bundle": {
-    "externalBin": ["binaries/whisper-cli", "binaries/clipping-facetrack"]
+    "externalBin": ["binaries/clipping-whisper", "binaries/clipping-facetrack"]
   }
 }

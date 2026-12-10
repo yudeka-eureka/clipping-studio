@@ -13,9 +13,11 @@ pub mod mcp;
 pub mod media;
 pub mod models;
 pub mod pipeline;
+pub mod publish;
 pub mod state;
 pub mod storage;
 pub mod sys;
+pub mod telemetry;
 
 use std::sync::Arc;
 
@@ -57,9 +59,13 @@ pub fn run() {
                 log::warn!("job recovery failed: {err}");
                 Vec::new()
             });
+            if let Err(err) = publish::recover_interrupted(&state) {
+                log::warn!("publish recovery failed: {err}");
+            }
             app.manage(state.clone());
             // Analyses submitted by GUI agents through `--mcp` (another process) start rendering here.
             pipeline::watch_mcp_submissions(state.clone());
+            telemetry::spawn(state.clone());
             if !resume.is_empty() {
                 log::info!("resuming {} interrupted job(s)", resume.len());
             }
@@ -101,6 +107,17 @@ pub fn run() {
             commands::agents::disconnect_mcp,
             commands::agents::get_prompt_pack,
             commands::agents::submit_manual_analysis,
+            commands::publish::buffer_accounts,
+            commands::publish::add_buffer_account,
+            commands::publish::rename_buffer_account,
+            commands::publish::remove_buffer_account,
+            commands::publish::buffer_channels,
+            commands::publish::get_media_host,
+            commands::publish::save_media_host,
+            commands::publish::remove_media_host,
+            commands::publish::test_media_host,
+            commands::publish::publish_clip,
+            commands::publish::refresh_publish,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clipping Studio");

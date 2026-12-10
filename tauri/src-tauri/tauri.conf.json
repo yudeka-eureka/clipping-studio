@@ -7,8 +7,8 @@
   "build": {
     "devUrl": "http://localhost:1420",
     "frontendDist": "../../frontend/dist/client",
-    "beforeDevCommand": { "script": "npm run dev", "cwd": "../frontend", "wait": false },
-    "beforeBuildCommand": { "script": "npm run build", "cwd": "../frontend" }
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../../frontend", "wait": false },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../../frontend" }
   },
   "app": {
     "windows": [
@@ -45,6 +45,8 @@
     "targets": "all",
     "category": "Video",
     "shortDescription": "Turn long videos into short clips with your installed AI agents",
+    "longDescription": "Clipping Studio finds the best moments in a long video with the AI agents already installed on your computer, renders vertical clips with subtitles and face tracking, and can post them through Buffer.",
+    "publisher": "Clipping Studio",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

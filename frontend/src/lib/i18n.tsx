@@ -328,6 +328,61 @@ export interface Translations {
     noAgent: string;
     manageAgents: string;
   };
+  publishing: {
+    title: string;
+    desc: string;
+    bufferTitle: string;
+    noAccounts: string;
+    accountLabel: string;
+    apiKey: string;
+    apiKeyHint: string;
+    addAccount: string;
+    checkingKey: string;
+    accountAdded: string;
+    removeAccount: string;
+    removeAccountTitle: string;
+    removeAccountDesc: string;
+    hostTitle: string;
+    hostActive: string;
+    hostNone: string;
+    provider: string;
+    secretKept: string;
+    publicUrl: string;
+    publicUrlHint: string;
+    saveHost: string;
+    testHost: string;
+    removeHost: string;
+    hostSaved: string;
+    hostRemoved: string;
+    dialogTitle: string;
+    dialogDesc: string;
+    loadingChannels: string;
+    noChannels: string;
+    noHost: string;
+    openSettings: string;
+    channels: string;
+    disconnected: string;
+    noVideo: string;
+    text: string;
+    when: string;
+    modeQueue: string;
+    modeNext: string;
+    modeNow: string;
+    modeCustom: string;
+    dueAt: string;
+    dueInvalid: string;
+    submit: string;
+    pickChannel: string;
+    submitting: string;
+    started: string;
+    last: string;
+    statusUploading: string;
+    statusPosting: string;
+    statusDone: string;
+    statusError: string;
+    refreshStatus: string;
+    viewPost: string;
+  };
   upload: {
     faceNotInstalled: string;
     faceNotInstalledDesc: string;
@@ -1051,7 +1106,7 @@ const translations: Record<Locale, Translations> = {
       promptPack: "Izinkan ekspor prompt manual",
       promptPackDesc:
         "Untuk menyalin prompt ke chat AI di web lalu menempel JSON hasilnya. Nonaktif secara bawaan karena alur otomatis lebih andal.",
-      telemetry: "Kirim statistik pemakaian anonim",
+      telemetry: "Kirim statistik instalasi",
       telemetryDesc:
         "Hanya ID instalasi, versi aplikasi, sistem operasi, dan ID akun. Tanpa video, judul, transkrip, atau kunci.",
       saved: "Tersimpan",
@@ -1059,6 +1114,64 @@ const translations: Record<Locale, Translations> = {
       agentLabel: "Agen AI",
       noAgent: "Belum ada agen AI yang siap",
       manageAgents: "Atur Agen",
+    },
+    publishing: {
+      title: "Publikasi",
+      desc: "Kirim klip ke media sosial lewat Buffer. Buffer mengambil video dari link publik, jadi klip diunggah dulu ke Cloudinary atau Cloudflare R2 milik Anda.",
+      bufferTitle: "Akun Buffer",
+      noAccounts: "Belum ada akun Buffer.",
+      accountLabel: "Nama akun (opsional)",
+      apiKey: "API key Buffer",
+      apiKeyHint:
+        "Buat API key di publish.buffer.com/settings/api. Key disimpan di keychain komputer ini, bukan di server.",
+      addAccount: "Tambah akun",
+      checkingKey: "Memeriksa key…",
+      accountAdded: "Akun “{label}” ditambahkan.",
+      removeAccount: "Hapus akun",
+      removeAccountTitle: "Hapus “{label}” dari aplikasi ini?",
+      removeAccountDesc:
+        "API key-nya dihapus dari keychain. Post yang sudah terjadwal di Buffer tetap ada.",
+      hostTitle: "Hosting video",
+      hostActive: "Dipakai sekarang: {name}",
+      hostNone: "Belum diatur. Klip tidak bisa diposting sebelum hosting video tersambung.",
+      provider: "Layanan",
+      secretKept: "Sudah tersimpan. Kosongkan kalau tidak diganti.",
+      publicUrl: "URL publik bucket",
+      publicUrlHint: "Alamat r2.dev atau domain sendiri, diawali https://",
+      saveHost: "Simpan & pakai",
+      testHost: "Tes koneksi",
+      removeHost: "Hapus kredensial",
+      hostSaved: "Hosting video disimpan.",
+      hostRemoved: "Kredensial dihapus.",
+      dialogTitle: "Posting “{title}”",
+      dialogDesc: "Video diunggah ke {host}, lalu Buffer mengirimnya ke channel yang Anda pilih.",
+      loadingChannels: "Memuat channel Buffer…",
+      noChannels:
+        "Belum ada channel yang bisa menerima video. Tambahkan akun Buffer di Pengaturan → Publikasi.",
+      noHost: "Hosting video belum diatur, jadi klip belum bisa diposting.",
+      openSettings: "Buka Pengaturan",
+      channels: "Channel",
+      disconnected: "terputus",
+      noVideo: "tidak menerima video",
+      text: "Teks posting",
+      when: "Waktu posting",
+      modeQueue: "Masuk antrean Buffer",
+      modeNext: "Paling depan di antrean",
+      modeNow: "Kirim sekarang",
+      modeCustom: "Pilih tanggal & jam",
+      dueAt: "Tanggal & jam",
+      dueInvalid: "Pilih tanggal & jam yang belum lewat.",
+      submit: "Posting ke {count} channel",
+      pickChannel: "Pilih channel dulu",
+      submitting: "Mengirim…",
+      started: "Klip sedang diunggah, lalu dikirim ke Buffer.",
+      last: "Posting terakhir",
+      statusUploading: "Mengunggah video… {pct}%",
+      statusPosting: "Mengirim ke Buffer…",
+      statusDone: "Terkirim ke Buffer",
+      statusError: "Gagal",
+      refreshStatus: "Perbarui status",
+      viewPost: "Lihat post",
     },
     upload: {
       faceNotInstalled: "Belum terpasang",
@@ -1845,7 +1958,7 @@ const translations: Record<Locale, Translations> = {
       promptPack: "Allow manual prompt export",
       promptPackDesc:
         "Copy the prompt into a web AI chat and paste back the JSON it returns. Off by default because the automatic flow is more reliable.",
-      telemetry: "Send anonymous usage statistics",
+      telemetry: "Send install statistics",
       telemetryDesc:
         "Only an install ID, app version, operating system, and account ID. No videos, titles, transcripts, or keys.",
       saved: "Saved",
@@ -1853,6 +1966,63 @@ const translations: Record<Locale, Translations> = {
       agentLabel: "AI agent",
       noAgent: "No AI agent is ready yet",
       manageAgents: "Manage Agents",
+    },
+    publishing: {
+      title: "Publishing",
+      desc: "Post clips to social media through Buffer. Buffer fetches videos from a public link, so clips are uploaded to your own Cloudinary or Cloudflare R2 first.",
+      bufferTitle: "Buffer accounts",
+      noAccounts: "No Buffer accounts yet.",
+      accountLabel: "Account name (optional)",
+      apiKey: "Buffer API key",
+      apiKeyHint:
+        "Create an API key at publish.buffer.com/settings/api. It is stored in this computer's keychain, not on a server.",
+      addAccount: "Add account",
+      checkingKey: "Checking key…",
+      accountAdded: "Added “{label}”.",
+      removeAccount: "Remove account",
+      removeAccountTitle: "Remove “{label}” from this app?",
+      removeAccountDesc:
+        "Its API key is deleted from the keychain. Posts already scheduled in Buffer stay there.",
+      hostTitle: "Video hosting",
+      hostActive: "In use: {name}",
+      hostNone: "Not set up. Clips can't be posted until a video host is connected.",
+      provider: "Service",
+      secretKept: "Saved. Leave empty to keep it.",
+      publicUrl: "Bucket public URL",
+      publicUrlHint: "The r2.dev address or your own domain, starting with https://",
+      saveHost: "Save & use",
+      testHost: "Test connection",
+      removeHost: "Remove credentials",
+      hostSaved: "Video hosting saved.",
+      hostRemoved: "Credentials removed.",
+      dialogTitle: "Post “{title}”",
+      dialogDesc: "The video is uploaded to {host}, then Buffer sends it to the channels you pick.",
+      loadingChannels: "Loading Buffer channels…",
+      noChannels: "No channel can take videos yet. Add a Buffer account in Settings → Publishing.",
+      noHost: "No video host is set up, so clips can't be posted yet.",
+      openSettings: "Open Settings",
+      channels: "Channels",
+      disconnected: "disconnected",
+      noVideo: "no video posts",
+      text: "Post text",
+      when: "When to post",
+      modeQueue: "Add to the Buffer queue",
+      modeNext: "Top of the queue",
+      modeNow: "Post now",
+      modeCustom: "Pick a date & time",
+      dueAt: "Date & time",
+      dueInvalid: "Pick a date and time in the future.",
+      submit: "Post to {count} channel(s)",
+      pickChannel: "Pick a channel first",
+      submitting: "Sending…",
+      started: "Uploading the clip, then sending it to Buffer.",
+      last: "Last post",
+      statusUploading: "Uploading video… {pct}%",
+      statusPosting: "Sending to Buffer…",
+      statusDone: "Sent to Buffer",
+      statusError: "Failed",
+      refreshStatus: "Refresh status",
+      viewPost: "View post",
     },
     upload: {
       faceNotInstalled: "Not installed",

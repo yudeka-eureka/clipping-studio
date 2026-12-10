@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { PublishDialog } from "@/components/desktop/PublishDialog";
 import { Toggle } from "@/components/studio/Toggle";
 import { formatTimecode } from "@/lib/timecode";
 import { useAuth } from "@/lib/auth-context";
@@ -59,6 +60,7 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [aspect, setAspect] = useState<"9:16" | "1:1">("9:16");
   const [captionStyle, setCaptionStyle] = useState<(typeof CAPTION_STYLES)[number]["id"]>("gold");
@@ -184,6 +186,11 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
   const handlePublish = async () => {
     if (!activeJob || !selectedClip) return;
     if (!requireAuth(() => void handlePublishRef.current())) return;
+    if (desktop) {
+      // Desktop: channels, text and timing are picked in a dialog; the core uploads and posts.
+      setPublishOpen(true);
+      return;
+    }
     setPublishing(true);
     try {
       await publishClip(activeJob.id, selectedClip.id, ["buffer"], selectedClip.title);
@@ -1078,6 +1085,14 @@ export function ProjectClipsDetailPage({ jobId }: { jobId: string }) {
           </div>
         </div>
       </div>
+      {desktop && activeJob && selectedClip && (
+        <PublishDialog
+          open={publishOpen}
+          onOpenChange={setPublishOpen}
+          job={activeJob}
+          clip={selectedClip}
+        />
+      )}
     </>
   );
 }

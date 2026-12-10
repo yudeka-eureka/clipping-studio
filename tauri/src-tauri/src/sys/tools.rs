@@ -2,7 +2,8 @@
 //!
 //! Lookup order for each tool:
 //! 1. `CLIPPING_STUDIO_<TOOL>` env var (development / power users),
-//! 2. a sidecar bundled next to the app executable (Tauri `externalBin`, target triple stripped),
+//! 2. a sidecar bundled next to the app executable (Tauri `externalBin`, target triple stripped;
+//!    only whisper and face tracking ship this way, under their own `clipping-*` names),
 //! 3. a copy downloaded into `<app data>/bin` from Settings → System Doctor,
 //! 4. the augmented system `PATH`.
 
@@ -42,6 +43,18 @@ impl Tool {
             Tool::YtDlp => "CLIPPING_STUDIO_YTDLP",
             Tool::WhisperCli => "CLIPPING_STUDIO_WHISPER_CLI",
             Tool::Facetrack => "CLIPPING_STUDIO_FACETRACK",
+        }
+    }
+
+    /// Name of the sidecar a release build puts next to the app executable. Namespaced because a
+    /// Linux package installs it into `/usr/bin`, where `whisper-cli` belongs to distro packages
+    /// (dpkg refuses two packages owning one file). `None` for tools the app never bundles, so a
+    /// system copy that happens to share the app's folder is not reported as bundled.
+    fn sidecar_name(self) -> Option<&'static str> {
+        match self {
+            Tool::WhisperCli => Some("clipping-whisper"),
+            Tool::Facetrack => Some("clipping-facetrack"),
+            Tool::Ffmpeg | Tool::Ffprobe | Tool::YtDlp => None,
         }
     }
 
@@ -100,14 +113,13 @@ impl ToolResolver {
                 return Some(ResolvedTool { path, source: ToolSource::Env });
             }
         }
-        let file = exe_name(tool.bin_name());
-        if let Some(dir) = &self.exe_dir {
-            let path = dir.join(&file);
+        if let (Some(dir), Some(name)) = (&self.exe_dir, tool.sidecar_name()) {
+            let path = dir.join(exe_name(name));
             if is_file(&path) {
                 return Some(ResolvedTool { path, source: ToolSource::Bundled });
             }
         }
-        let path = self.bin_dir.join(&file);
+        let path = self.bin_dir.join(exe_name(tool.bin_name()));
         if is_file(&path) {
             return Some(ResolvedTool { path, source: ToolSource::Downloaded });
         }
@@ -151,10 +163,25 @@ mod tests {
     fn bundled_wins_over_downloaded() {
         let exe = tempfile::tempdir().unwrap();
         let bin = tempfile::tempdir().unwrap();
-        for dir in [exe.path(), bin.path()] {
-            std::fs::write(dir.join(exe_name("yt-dlp")), b"x").unwrap();
+        let sidecar = exe.path().join(exe_name("clipping-whisper"));
+        std::fs::write(&sidecar, b"x").unwrap();
+        std::fs::write(bin.path().join(exe_name("whisper-cli")), b"x").unwrap();
+        let resolver = ToolResolver { exe_dir: Some(exe.path().to_path_buf()), bin_dir: bin.path().to_path_buf() };
+        let found = resolver.resolve(Tool::WhisperCli).unwrap();
+        assert_eq!((found.path, found.source), (sidecar, ToolSource::Bundled));
+    }
+
+    #[test]
+    fn unbundled_tools_next_to_the_app_are_not_called_bundled() {
+        // After a .deb install the app lives in /usr/bin, next to the distro's ffmpeg and whisper-cli.
+        let exe = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        for name in ["yt-dlp", "whisper-cli"] {
+            std::fs::write(exe.path().join(exe_name(name)), b"x").unwrap();
         }
         let resolver = ToolResolver { exe_dir: Some(exe.path().to_path_buf()), bin_dir: bin.path().to_path_buf() };
-        assert_eq!(resolver.resolve(Tool::YtDlp).unwrap().source, ToolSource::Bundled);
+        for tool in [Tool::YtDlp, Tool::WhisperCli] {
+            assert_ne!(resolver.resolve(tool).map(|r| r.source), Some(ToolSource::Bundled), "{tool:?}");
+        }
     }
 }

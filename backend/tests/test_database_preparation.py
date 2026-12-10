@@ -59,23 +59,24 @@ def test_prepare_database_backward_compatibility():
 
 def test_rollback_and_upgrade_cycle():
     """Menguji siklus rollback 1 langkah lalu upgrade kembali ke head."""
-    # 1. Rollback 1 revisi (0004)
+    # 1. Rollback 1 revisi (0005)
     rolled_back = database_preparation.rollback_migration(steps=1)
     assert len(rolled_back) == 1
-    assert "0004" in rolled_back[0]
+    assert "0005" in rolled_back[0]
 
-    # Cek status: 0004 harus pending
+    # Cek status: 0005 harus pending
     status_after_rollback = database_preparation.get_migration_status()
     v_map = {s["version"]: s["status"] for s in status_after_rollback}
     assert v_map["0001"] == "applied"
     assert v_map["0002"] == "applied"
     assert v_map["0003"] == "applied"
-    assert v_map["0004"] == "pending"
+    assert v_map["0004"] == "applied"
+    assert v_map["0005"] == "pending"
 
     # 2. Upgrade kembali ke head
     newly_applied = database_preparation.run_migrations()
     assert len(newly_applied) == 1
-    assert "0004" in newly_applied[0]
+    assert "0005" in newly_applied[0]
 
     # Cek status: semua kembali applied
     status_after_upgrade = database_preparation.get_migration_status()
@@ -86,7 +87,8 @@ def test_target_version_migration():
     """Menguji migrasi ke versi target tertentu (downgrade & upgrade terarah)."""
     # Downgrade ke target 0002
     rolled_back = database_preparation.rollback_migration(target_version="0002")
-    assert len(rolled_back) == 2
+    assert len(rolled_back) == 3
+    assert any("0005" in r for r in rolled_back)
     assert any("0004" in r for r in rolled_back)
     assert any("0003" in r for r in rolled_back)
 
@@ -96,6 +98,7 @@ def test_target_version_migration():
     assert v_map["0002"] == "applied"
     assert v_map["0003"] == "pending"
     assert v_map["0004"] == "pending"
+    assert v_map["0005"] == "pending"
 
     # Upgrade bertahap ke target 0003
     applied_3 = database_preparation.run_migrations(target_version="0003")
@@ -104,8 +107,9 @@ def test_target_version_migration():
 
     # Kembalikan penuh ke head
     applied_all = database_preparation.run_migrations()
-    assert len(applied_all) == 1
+    assert len(applied_all) == 2
     assert "0004" in applied_all[0]
+    assert "0005" in applied_all[1]
 
 
 def test_database_health_check():

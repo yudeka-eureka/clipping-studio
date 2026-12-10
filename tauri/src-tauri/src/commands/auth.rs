@@ -110,6 +110,14 @@ fn clear_session(state: &AppState) -> AppResult<()> {
     state.db.delete_setting(USER_KEY)
 }
 
+/// Account id of the signed-in user (from the cached profile), for the install heartbeat.
+pub fn signed_in_user_id(state: &AppState) -> Option<i64> {
+    if !state.secrets.has(TOKEN_KEY) {
+        return None;
+    }
+    state.db.get_setting(USER_KEY).ok().flatten().and_then(|u| u.get("id").and_then(Value::as_i64))
+}
+
 /// Cached profile in the frontend `User` shape (email is not cached).
 fn offline_user(state: &AppState) -> AppResult<Value> {
     Ok(match state.db.get_setting(USER_KEY)? {
@@ -135,7 +143,9 @@ pub async fn auth_login(
         json!({ "username_or_email": username_or_email.trim(), "password": password }),
     )
     .await?;
-    store_session(&state, &data)
+    let out = store_session(&state, &data)?;
+    crate::telemetry::nudge(state.inner().clone());
+    Ok(out)
 }
 
 #[tauri::command]
@@ -151,7 +161,9 @@ pub async fn auth_register(
         json!({ "username": username.trim(), "email": email.trim(), "password": password }),
     )
     .await?;
-    store_session(&state, &data)
+    let out = store_session(&state, &data)?;
+    crate::telemetry::nudge(state.inner().clone());
+    Ok(out)
 }
 
 /// `{ ok, user, offline }`. Online: refreshes the profile (and signs out a revoked session).

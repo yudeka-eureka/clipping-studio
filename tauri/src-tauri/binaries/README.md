@@ -1,12 +1,13 @@
 # Sidecar binaries
 
 Release builds bundle helper tools through Tauri `externalBin`. Each file must carry the Rust
-target triple of the build machine (`rustc --print host-tuple`), for example:
+target triple of the build machine (`rustc --print host-tuple`). The names are namespaced because
+Linux packages install them into `/usr/bin`. For example:
 
 ```
-binaries/whisper-cli-x86_64-unknown-linux-gnu
-binaries/whisper-cli-aarch64-apple-darwin
-binaries/whisper-cli-x86_64-pc-windows-msvc.exe
+binaries/clipping-whisper-x86_64-unknown-linux-gnu        (whisper.cpp's whisper-cli)
+binaries/clipping-whisper-aarch64-apple-darwin
+binaries/clipping-whisper-x86_64-pc-windows-msvc.exe
 binaries/clipping-facetrack-x86_64-unknown-linux-gnu      (optional add-on)
 ```
 

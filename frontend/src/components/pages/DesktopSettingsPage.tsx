@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Toggle } from "@/components/studio/Toggle";
@@ -18,64 +18,15 @@ import {
 } from "@/lib/desktop-api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-
-const SELECT =
-  "h-10 w-full rounded-lg bg-surface-container-lowest px-3 text-body-md text-on-surface ring-1 ring-outline-variant focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50";
-const INPUT = SELECT;
-const BTN_TONAL =
-  "inline-flex items-center gap-1.5 rounded-full bg-surface-container-high px-3.5 py-1.5 text-label-md font-medium text-on-surface hover:bg-surface-container-highest disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed";
-const BTN_PRIMARY =
-  "inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-label-md font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed";
-
-function errorText(err: unknown) {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function Section({
-  id,
-  icon,
-  title,
-  description,
-  action,
-  children,
-}: {
-  id: string;
-  icon: string;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-space-md rounded-2xl bg-surface-container-low p-space-md shadow-xs sm:p-space-lg"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-space-sm">
-        <div className="flex min-w-0 items-start gap-space-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-fixed text-on-primary-fixed">
-            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-              {icon}
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h2
-              id={`${id}-title`}
-              className="font-title-lg text-title-lg font-medium text-on-surface"
-            >
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-0.5 max-w-2xl text-body-sm text-on-surface-variant">{description}</p>
-            )}
-          </div>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
+import { PublishingSettings } from "@/components/desktop/PublishingSettings";
+import {
+  BTN_PRIMARY,
+  BTN_TONAL,
+  INPUT,
+  SELECT,
+  errorText,
+} from "@/components/desktop/settings-styles";
+import { Section } from "@/components/desktop/settings-ui";
 
 const STATUS_TONE: Record<AgentStatus, string> = {
   ready: "bg-primary-fixed text-on-primary-fixed",
@@ -605,6 +556,8 @@ export function DesktopSettingsPage() {
         </label>
       </Section>
 
+      <PublishingSettings />
+
       {settings && (
         <Section id="processing" icon="tune" title={t.desktop.processingTitle}>
           <div className="grid grid-cols-1 gap-space-md sm:grid-cols-2">
@@ -651,22 +604,29 @@ export function DesktopSettingsPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-label-md text-on-surface-variant sm:col-span-2">
-              {t.desktop.ytCookies}
-              <select
-                className={SELECT}
-                value={settings.ytdlp_cookies_from_browser ?? ""}
-                onChange={(e) => void save({ ytdlp_cookies_from_browser: e.target.value || null })}
-              >
-                <option value="">{t.desktop.ytCookiesOff}</option>
-                {COOKIE_BROWSERS.map((b) => (
-                  <option key={b} value={b}>
-                    {b.charAt(0).toUpperCase() + b.slice(1)}
-                  </option>
-                ))}
-              </select>
-              <span className="text-body-sm">{t.desktop.ytCookiesHint}</span>
-            </label>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
+                {t.desktop.ytCookies}
+                <select
+                  className={SELECT}
+                  aria-describedby="yt-cookies-hint"
+                  value={settings.ytdlp_cookies_from_browser ?? ""}
+                  onChange={(e) =>
+                    void save({ ytdlp_cookies_from_browser: e.target.value || null })
+                  }
+                >
+                  <option value="">{t.desktop.ytCookiesOff}</option>
+                  {COOKIE_BROWSERS.map((b) => (
+                    <option key={b} value={b}>
+                      {b.charAt(0).toUpperCase() + b.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span id="yt-cookies-hint" className="text-body-sm text-on-surface-variant">
+                {t.desktop.ytCookiesHint}
+              </span>
+            </div>
             <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
               {t.desktop.aiTimeout}
               <input
