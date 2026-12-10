@@ -19,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{AppError, AppResult};
-use crate::media::ffmpeg;
+use crate::media::{ffmpeg, languages};
 use crate::models::Word;
 use crate::sys::process::{self, kill_tree, run_output, tail};
 
@@ -167,7 +167,9 @@ fn is_marker(word: &str) -> bool {
 }
 
 /// Merge whisper.cpp tokens (`-ojf`) into words with absolute times (`offset` + token ms).
-/// A token starting with a space begins a new word; other tokens continue the previous one.
+/// A token starting with a space begins a new word; other tokens continue the previous one,
+/// except in scripts written without spaces (Japanese, Chinese, Thai…), where each token is its
+/// own word: otherwise a whole Japanese sentence would become one 8-second "word".
 /// Punctuation never stretches a word's timing, and words without letters or digits are dropped.
 pub fn words_from_json(json: &Value, offset: f64) -> Vec<Word> {
     struct Acc {
@@ -185,8 +187,14 @@ pub fn words_from_json(json: &Value, offset: f64) -> Vec<Word> {
             let from = tok["offsets"]["from"].as_f64().unwrap_or(0.0) / 1000.0 + offset;
             let to = (tok["offsets"]["to"].as_f64().unwrap_or(0.0) / 1000.0 + offset).max(from);
             let wordy = text.chars().any(char::is_alphanumeric);
+            let spaceless_break = |acc: &Acc| {
+                wordy
+                    && acc.wordy
+                    && (text.chars().next().is_some_and(languages::is_spaceless)
+                        || acc.word.word.chars().last().is_some_and(languages::is_spaceless))
+            };
             match current.as_mut() {
-                Some(acc) if !text.starts_with(' ') => {
+                Some(acc) if !text.starts_with(' ') && !spaceless_break(acc) => {
                     acc.word.word.push_str(text);
                     if wordy {
                         if !acc.wordy {
@@ -246,14 +254,24 @@ pub fn words_in(words: &[Word], start: f64, end: f64) -> Vec<Word> {
 
 // ---------- running whisper-cli ----------
 
+/// Words plus the language whisper heard: the configured one, or what auto-detection found
+/// (`None` when detection gave nothing usable).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Transcript {
+    pub words: Vec<Word>,
+    pub language: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Whisper {
     pub cli: PathBuf,
     pub ffmpeg: PathBuf,
     pub model: PathBuf,
     pub model_name: String,
-    /// `auto`, `id` or `en`.
+    /// `auto` or a whisper language code.
     pub language: String,
+    /// Translate the speech into English (`--translate`) instead of transcribing it.
+    pub translate: bool,
 }
 
 fn threads() -> String {
@@ -269,6 +287,7 @@ impl Whisper {
     }
 
     /// Words with absolute timestamps (seconds from the start of `src`) for `span` = `(start, end)`.
+    /// With `translate`, the words are English and `language` is still the spoken one.
     pub async fn transcribe(
         &self,
         src: &Path,
@@ -277,11 +296,11 @@ impl Whisper {
         work_dir: &Path,
         on_progress: &(dyn Fn(f64) + Send + Sync),
         cancel: &CancellationToken,
-    ) -> AppResult<Vec<Word>> {
+    ) -> AppResult<Transcript> {
         let a0 = (start - PAD).max(0.0);
         let a1 = end + PAD;
         if a1 - a0 < 0.3 {
-            return Ok(Vec::new());
+            return Ok(Transcript::default());
         }
         let tmp_dir = work_dir.join(".whisper");
         std::fs::create_dir_all(&tmp_dir)?;
@@ -298,7 +317,12 @@ impl Whisper {
             let mut cmd = process::command(&self.cli);
             cmd.arg("-m").arg(&self.model).arg("-f").arg(&wav).arg("-of").arg(&base);
             cmd.args(["-l", &language, "-ojf", "-pp", "-t", &threads(), "-sns"]);
-            let hint: String = hint.chars().take(400).collect();
+            if self.translate {
+                cmd.arg("-tr");
+            }
+            // The hint is in the spoken language; as a prompt it would pull a translation back
+            // into that language.
+            let hint: String = if self.translate { String::new() } else { hint.chars().take(400).collect() };
             if hint.trim().is_empty() {
                 // Like `condition_on_previous_text=False`: no repetition loops on long audio.
                 cmd.args(["-mc", "0"]);
@@ -338,7 +362,8 @@ impl Whisper {
             }
             let json: Value = serde_json::from_slice(&std::fs::read(&json_path)?)?;
             on_progress(1.0);
-            Ok(words_in(&words_from_json(&json, a0), start, end))
+            let heard = if language == "auto" { detected_language(&log.join("\n")) } else { Some(language) };
+            Ok(Transcript { words: words_in(&words_from_json(&json, a0), start, end), language: heard })
         }
         .await;
         let _ = std::fs::remove_file(&wav);
@@ -369,15 +394,22 @@ impl CacheKey {
 struct CacheFile {
     key: CacheKey,
     words: Vec<Word>,
+    /// Added for desktop subtitle translation; older files (and the web backend's) lack it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
-pub fn read_cache(path: &Path) -> Option<(CacheKey, Vec<Word>)> {
+pub fn read_cache(path: &Path) -> Option<(CacheKey, Transcript)> {
     let data: CacheFile = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    Some((data.key, data.words))
+    Some((data.key, Transcript { words: data.words, language: data.language }))
 }
 
-pub fn write_cache(path: &Path, key: &CacheKey, words: &[Word]) -> AppResult<()> {
-    let body = serde_json::to_vec(&serde_json::json!({ "key": key, "words": words }))?;
+pub fn write_cache(path: &Path, key: &CacheKey, transcript: &Transcript) -> AppResult<()> {
+    let body = serde_json::to_vec(&CacheFile {
+        key: key.clone(),
+        words: transcript.words.clone(),
+        language: transcript.language.clone(),
+    })?;
     let tmp = path.with_extension("json.part");
     std::fs::write(&tmp, body)?;
     std::fs::rename(tmp, path)?;
@@ -386,15 +418,15 @@ pub fn write_cache(path: &Path, key: &CacheKey, words: &[Word]) -> AppResult<()>
 
 /// Cached words for `[start, end]`: an exact cache hit, or a slice of the whole-video transcript
 /// made with the same model and language.
-pub fn cached_words(exact: &Path, source: &Path, key: &CacheKey) -> Option<Vec<Word>> {
-    if let Some((k, words)) = read_cache(exact) {
+pub fn cached_words(exact: &Path, source: &Path, key: &CacheKey) -> Option<Transcript> {
+    if let Some((k, t)) = read_cache(exact) {
         if &k == key {
-            return Some(words);
+            return Some(t);
         }
     }
-    let (k, words) = read_cache(source)?;
+    let (k, t) = read_cache(source)?;
     (k.model == key.model && k.lang == key.lang && k.start <= key.start + 0.01 && k.end + 0.01 >= key.end)
-        .then(|| words_in(&words, key.start, key.end))
+        .then(|| Transcript { words: words_in(&t.words, key.start, key.end), language: t.language })
 }
 
 #[cfg(test)]
@@ -423,6 +455,23 @@ mod tests {
     }
 
     #[test]
+    fn japanese_tokens_are_separate_words() {
+        // Real `-ojf` tokens for 恥じはように名前を呼ぶ (small model, a Japanese song at 0:45).
+        let toks = ["[_BEG_]", "恥", "じ", "は", "ように", "名", "前", "を", "呼", "ぶ", "。", "[_TT_410]"];
+        let json = json!({ "transcription": [{ "tokens": toks.iter().enumerate()
+            .map(|(i, t)| tok(t, i as u64 * 100, i as u64 * 100 + 100)).collect::<Vec<_>>() }] });
+        let words = words_from_json(&json, 0.0);
+        let got: Vec<&str> = words.iter().map(|w| w.word.as_str()).collect();
+        assert_eq!(got, ["恥", "じ", "は", "ように", "名", "前", "を", "呼", "ぶ。"]);
+        // Each keeps its own timing instead of one word spanning the sentence.
+        assert_eq!((words[3].start, words[3].end), (0.4, 0.5));
+        // Opening brackets stay with the word they open; Latin words inside still merge.
+        let json = json!({ "transcription": [{ "tokens": [tok("「", 0, 10), tok("みん", 10, 20), tok(" You", 20, 30), tok("Tube", 30, 40)] }] });
+        let got: Vec<String> = words_from_json(&json, 0.0).into_iter().map(|w| w.word).collect();
+        assert_eq!(got, ["「みん", "YouTube"]);
+    }
+
+    #[test]
     fn detects_language_and_progress() {
         assert_eq!(detected_language("x\nwhisper_full_with_state: auto-detected language: ms (p = 0.61)\n"), Some("id".into()));
         assert_eq!(detected_language("auto-detected language: en (p = 0.95)"), Some("en".into()));
@@ -438,13 +487,18 @@ mod tests {
         let clip = dir.path().join("clip_a.words.json");
         let w = |s: f64, e: f64, t: &str| Word { start: s, end: e, word: t.into() };
         let words = vec![w(1.0, 1.4, "satu"), w(5.0, 5.4, "dua"), w(9.0, 9.6, "tiga")];
-        write_cache(&source, &CacheKey::new(0.0, 60.0, "small", "auto"), &words).unwrap();
+        let t = |words: &[Word]| Transcript { words: words.to_vec(), language: Some("id".into()) };
+        write_cache(&source, &CacheKey::new(0.0, 60.0, "small", "auto"), &t(&words)).unwrap();
         let key = CacheKey::new(4.0, 10.0, "small", "auto");
-        assert_eq!(cached_words(&clip, &source, &key).unwrap().len(), 2);
+        let sliced = cached_words(&clip, &source, &key).unwrap();
+        assert_eq!((sliced.words.len(), sliced.language.as_deref()), (2, Some("id")));
         // Different model: no reuse.
         assert!(cached_words(&clip, &source, &CacheKey::new(4.0, 10.0, "medium", "auto")).is_none());
-        write_cache(&clip, &key, &words[..1]).unwrap();
-        assert_eq!(cached_words(&clip, &source, &key).unwrap(), vec![w(1.0, 1.4, "satu")]);
+        write_cache(&clip, &key, &t(&words[..1])).unwrap();
+        assert_eq!(cached_words(&clip, &source, &key).unwrap().words, vec![w(1.0, 1.4, "satu")]);
+        // Files written before the language field (and by the web backend) still load.
+        std::fs::write(&clip, serde_json::to_vec(&json!({ "key": key, "words": [w(1.0, 1.4, "satu")] })).unwrap()).unwrap();
+        assert_eq!(cached_words(&clip, &source, &key).unwrap().language, None);
     }
 
     #[test]
@@ -472,12 +526,14 @@ mod tests {
             ffmpeg: which::which("ffmpeg").unwrap(),
             model: model.into(),
             model_name: "base".into(),
-            language: "auto".into(),
+            language: std::env::var("CLIPPING_WHISPER_LANGUAGE").unwrap_or_else(|_| "auto".into()),
+            translate: std::env::var_os("CLIPPING_WHISPER_TRANSLATE").is_some(),
         };
-        let words = w
+        let Transcript { words, language } = w
             .transcribe(Path::new(&audio), (2.0, 9.0), "", dir.path(), &|p| eprintln!("progress {p:.2}"), &CancellationToken::new())
             .await
             .unwrap();
+        eprintln!("language: {language:?}");
         eprintln!("{words:#?}");
         assert!(words.len() > 5);
         assert!(words.iter().all(|w| w.start >= 1.0 && w.end <= 10.0));

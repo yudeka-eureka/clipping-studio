@@ -4,13 +4,26 @@
 use std::path::Path;
 
 use crate::error::AppResult;
+use crate::media::languages::{display_width, is_spaceless, joiner, text_width};
 use crate::models::{Caption, Word};
 
 fn last_char(s: &str) -> Option<char> {
     s.chars().last()
 }
 
-/// Group words into short lines that appear exactly when the first word is spoken.
+fn join_words(words: &[&Word]) -> String {
+    let mut text = String::new();
+    for (i, w) in words.iter().enumerate() {
+        if i > 0 {
+            text.push_str(joiner(&words[i - 1].word, &w.word));
+        }
+        text.push_str(&w.word);
+    }
+    text
+}
+
+/// Group words into short lines that appear exactly when the first word is spoken. Line length
+/// is measured in screen columns, so a line of Japanese holds about half as many characters.
 pub fn build_captions(words: &[Word]) -> Vec<Caption> {
     build_captions_with(words, 30, 2.2, 0.5)
 }
@@ -19,18 +32,16 @@ pub fn build_captions_with(words: &[Word], max_chars: usize, max_dur: f64, max_g
     let mut lines: Vec<Vec<&Word>> = Vec::new();
     for w in words {
         if let Some(cur) = lines.last_mut() {
-            let joined_len: usize =
-                cur.iter().map(|x| x.word.chars().count()).sum::<usize>() + cur.len().saturating_sub(1);
-            let text_len = joined_len + 1 + w.word.chars().count();
             let prev = cur[cur.len() - 1];
+            let text_len = text_width(&join_words(cur)) + joiner(&prev.word, &w.word).len() + text_width(&w.word);
             // A sentence-closing word may overflow a little so it isn't left alone on a line.
-            let closes = last_char(&w.word).is_some_and(|c| ".?!,".contains(c));
+            let closes = last_char(&w.word).is_some_and(|c| ".?!,。？！、".contains(c));
             let prev_last = last_char(&prev.word);
             let breaks = text_len > max_chars + if closes { 8 } else { 0 }
                 || w.end - cur[0].start > max_dur + if closes { 0.7 } else { 0.0 }
                 || w.start - prev.end > max_gap
-                || prev_last.is_some_and(|c| ".?!".contains(c))
-                || (prev_last.is_some_and(|c| ",;:".contains(c)) && cur.len() >= 3);
+                || prev_last.is_some_and(|c| ".?!。？！".contains(c))
+                || (prev_last.is_some_and(|c| ",;:、，；：".contains(c)) && cur.len() >= 3);
             if !breaks {
                 cur.push(w);
                 continue;
@@ -52,7 +63,7 @@ pub fn build_captions_with(words: &[Word], max_chars: usize, max_dur: f64, max_g
         captions.push(Caption {
             start: round3(start),
             end: round3(end),
-            text: line.iter().map(|w| w.word.as_str()).collect::<Vec<_>>().join(" "),
+            text: join_words(line),
         });
     }
     captions
@@ -68,6 +79,39 @@ fn ass_time(t: f64) -> String {
 
 fn ass_text(text: &str) -> String {
     text.replace('\\', "/").replace('{', "(").replace('}', ")").replace('\n', " ").trim().to_string()
+}
+
+/// Characters that must not start a row (Japanese line-breaking rules, kinsoku).
+fn no_row_start(c: char) -> bool {
+    "、。，．・：；？！ー」』）】〕〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ…".contains(c)
+}
+
+/// libass wraps only at spaces, so a long run of spaceless text (Japanese, Chinese, Thai) would
+/// run off the screen. Split such runs into balanced rows of at most `max_cols` columns with `\N`.
+fn break_spaceless_runs(text: &str, max_cols: usize) -> String {
+    let mut out = String::new();
+    for (i, run) in text.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let width = text_width(run);
+        if width <= max_cols || !run.chars().any(is_spaceless) {
+            out.push_str(run);
+            continue;
+        }
+        let rows = width.div_ceil(max_cols.max(1));
+        let target = width.div_ceil(rows);
+        let mut row = 0;
+        for c in run.chars() {
+            if row >= target && is_spaceless(c) && !no_row_start(c) {
+                out.push_str("\\N");
+                row = 0;
+            }
+            out.push(c);
+            row += display_width(c);
+        }
+    }
+    out
 }
 
 fn clock(t: f64, sep: char) -> String {
@@ -97,6 +141,8 @@ pub fn write_ass(
     let title_margin_v = r(h * if portrait { 0.11 } else { 0.05 });
     let sub_margin_v = r(h * if portrait { 0.24 } else { 0.08 });
     let side = r(w * 0.08);
+    // Wide (CJK) characters are about one font size wide; a column is half of that.
+    let max_cols = (((w - 2.0 * side as f64) / (sub_size.max(1) as f64 / 2.0)).floor() as usize).max(4);
     // ASS colours are &HAABBGGRR. Title = black text on a white box; captions = white with black outline.
     let header = format!(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: {width}\nPlayResY: {height}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n\
@@ -114,7 +160,7 @@ Style: Caption,Arial,{sub_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0
         events.push(format!("Dialogue: 1,{},{},Title,,0,0,0,,{}", ass_time(0.0), ass_time(duration + 1.0), ass_text(title)));
     }
     for c in captions {
-        let text = ass_text(&c.text);
+        let text = break_spaceless_runs(&ass_text(&c.text), max_cols);
         if !text.is_empty() && c.end - c.start >= 0.05 {
             events.push(format!("Dialogue: 0,{},{},Caption,,0,0,0,,{text}", ass_time(c.start), ass_time(c.end)));
         }
@@ -244,6 +290,34 @@ mod tests {
         assert!(text.contains("Caption,,0,0,0,,(bold) a/b"));
         assert!(text.contains("Style: Caption,Arial,72,"));
         assert!(!write_ass(&path, 1080, 1920, 10.0, Some("  "), &[]).unwrap());
+    }
+
+    #[test]
+    fn japanese_joins_without_spaces_and_wraps_by_width() {
+        // Tokens as whisper.cpp splits 恥じはように名前を呼ぶ, one word each.
+        let toks = ["恥", "じ", "は", "ように", "名", "前", "を", "呼", "ぶ", "。"];
+        let words: Vec<Word> = toks.iter().enumerate().map(|(i, t)| w(i as f64 * 0.2, i as f64 * 0.2 + 0.2, t)).collect();
+        let caps = build_captions_with(&words, 30, 5.0, 0.5);
+        assert_eq!(caps.len(), 1);
+        assert_eq!(caps[0].text, "恥じはように名前を呼ぶ。");
+        // 30 columns hold 15 wide characters, so 20 of them make two lines.
+        let many: Vec<Word> = (0..20).map(|i| w(i as f64 * 0.1, i as f64 * 0.1 + 0.1, "あ")).collect();
+        let caps = build_captions_with(&many, 30, 10.0, 0.5);
+        assert_eq!(caps.iter().map(|c| c.text.chars().count()).collect::<Vec<_>>(), vec![15, 5]);
+        // Mixed scripts keep a space between a Latin word and Japanese.
+        let mixed = [w(0.0, 0.3, "YouTube"), w(0.3, 0.5, "で"), w(0.5, 0.7, "見")];
+        assert_eq!(build_captions_with(&mixed, 30, 5.0, 0.5)[0].text, "YouTube で見");
+    }
+
+    #[test]
+    fn long_spaceless_runs_get_balanced_rows() {
+        assert_eq!(break_spaceless_runs("恥じはように名前を呼ぶ", 12), "恥じはように\\N名前を呼ぶ");
+        // Kinsoku: a row never starts with 。 or a small kana.
+        let broken = break_spaceless_runs("あいうえおかきくけこ。さしすせそっ", 12);
+        assert!(broken.split("\\N").skip(1).all(|row| !row.starts_with(['。', 'っ'])), "{broken}");
+        // Latin text and short runs are left to libass.
+        assert_eq!(break_spaceless_runs("a very long english caption that libass wraps", 12), "a very long english caption that libass wraps");
+        assert_eq!(break_spaceless_runs("名前", 12), "名前");
     }
 
     #[test]

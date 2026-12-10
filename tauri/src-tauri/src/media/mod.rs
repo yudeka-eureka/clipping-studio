@@ -2,5 +2,6 @@
 
 pub mod facetrack;
 pub mod ffmpeg;
+pub mod languages;
 pub mod whisper;
 pub mod ytdlp;

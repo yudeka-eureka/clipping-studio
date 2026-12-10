@@ -9,9 +9,9 @@ use tokio_util::sync::CancellationToken;
 use crate::doctor;
 use crate::error::{AppError, AppResult};
 use crate::media::ffmpeg::{self, FaceCrop, RenderSpec};
-use crate::media::{facetrack, whisper};
-use crate::models::{clip_status, status, Caption, Clip, Job, Meta, Word};
-use crate::pipeline::{analyze, silence, subtitles};
+use crate::media::{facetrack, languages, whisper};
+use crate::models::{clip_status, status, Caption, Clip, Job, Meta};
+use crate::pipeline::{analyze, silence, subtitles, translate};
 use crate::state::AppState;
 use crate::storage::branding::{self, Kind};
 use crate::sys::tools::Tool;
@@ -42,6 +42,13 @@ impl ClipProgress {
     fn set(&self, key: &str, p: f64) {
         if let Some((_, label, base, weight)) = self.steps.iter().find(|s| s.0 == key) {
             self.store.progress(&self.job_id, Some(&self.clip_id), base + p.clamp(0.0, 1.0) * weight, Some(label));
+        }
+    }
+
+    /// A one-off label at the end of the subtitles step (translation).
+    fn stage(&self, label: &str) {
+        if let Some((_, _, base, weight)) = self.steps.iter().find(|s| s.0 == "subs") {
+            self.store.progress(&self.job_id, Some(&self.clip_id), base + weight, Some(label));
         }
     }
 }
@@ -171,7 +178,9 @@ async fn face_crop(
 }
 
 /// Word timestamps for the clip: cache / whole-video transcript first, else whisper on the clip.
+/// `translate` asks whisper for English words instead of the spoken language.
 /// `None` means "use the AI's estimated caption times".
+#[allow(clippy::too_many_arguments)]
 async fn clip_words(
     state: &AppState,
     job: &Job,
@@ -179,20 +188,25 @@ async fn clip_words(
     src: &Path,
     prog: &ClipProgress,
     allow_transcribe: bool,
+    translate: bool,
     cancel: &CancellationToken,
-) -> AppResult<Option<Vec<Word>>> {
+) -> AppResult<Option<whisper::Transcript>> {
     let settings = state.settings()?;
     let job_dir = state.paths.job_dir(&job.id)?;
     let clips_dir = job_dir.join("clips");
-    let exact = clips_dir.join(format!("clip_{}.words.json", clip.id));
-    let key = whisper::CacheKey::new(clip.start, clip.end, &settings.whisper_model, &settings.whisper_language);
-    if let Some(words) = whisper::cached_words(&exact, &job_dir.join(analyze::SOURCE_WORDS), &key) {
-        return Ok(Some(words));
+    let (exact, lang) = if translate {
+        (clips_dir.join(format!("clip_{}.words.en.json", clip.id)), format!("{}>en", settings.whisper_language))
+    } else {
+        (clips_dir.join(format!("clip_{}.words.json", clip.id)), settings.whisper_language.clone())
+    };
+    let key = whisper::CacheKey::new(clip.start, clip.end, &settings.whisper_model, &lang);
+    if let Some(found) = whisper::cached_words(&exact, &job_dir.join(analyze::SOURCE_WORDS), &key) {
+        return Ok(Some(found));
     }
     if !allow_transcribe {
         return Ok(None);
     }
-    let w = match analyze::whisper_for(state, &job.id, cancel).await {
+    let mut w = match analyze::whisper_for(state, &job.id, cancel).await {
         Ok(Some(w)) => w,
         Ok(None) => {
             state.store.log(&job.id, "Whisper belum terpasang: subtitle memakai waktu perkiraan dari AI.");
@@ -204,11 +218,12 @@ async fn clip_words(
             return Ok(None);
         }
     };
+    w.translate = translate;
     let hint = clip.ai_captions.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ");
     match w.transcribe(src, (clip.start, clip.end), &hint, &clips_dir, &|p| prog.set("subs", p), cancel).await {
-        Ok(words) => {
-            whisper::write_cache(&exact, &key, &words)?;
-            Ok(Some(words))
+        Ok(transcript) => {
+            whisper::write_cache(&exact, &key, &transcript)?;
+            Ok(Some(transcript))
         }
         Err(AppError::Cancelled) => Err(AppError::Cancelled),
         Err(err) => {
@@ -268,8 +283,26 @@ pub async fn render_clip(state: &Arc<AppState>, job_id: &str, clip_id: &str, can
     let prog = ClipProgress::new(state, job_id, clip_id, &steps);
 
     let face_crop = if face { face_crop(state, &job, &clip, &src, &clips_dir, &prog, cancel).await? } else { None };
-    // Words: transcribe the clip only for subtitles; silence removal reuses a transcript if one exists.
-    let words = if subs || trim { clip_words(state, &job, &clip, &src, &prog, subs, cancel).await? } else { None };
+    let lang_cfg = state.settings()?;
+    let target = if subs { lang_cfg.subtitle_language.clone() } else { String::new() };
+    // English subtitles come from whisper itself, unless the speech is English already.
+    let wants_whisper_en = target == "en" && lang_cfg.whisper_language != "en";
+    // Spoken words: transcribe the clip only for subtitles in the spoken language; silence removal
+    // reuses a transcript if one exists.
+    let words = if subs || trim {
+        clip_words(state, &job, &clip, &src, &prog, subs && !wants_whisper_en, false, cancel).await?
+    } else {
+        None
+    };
+    let configured = (lang_cfg.whisper_language != "auto").then(|| lang_cfg.whisper_language.clone());
+    let heard = words.as_ref().and_then(|t| t.language.clone()).or(configured.clone());
+    let english = if wants_whisper_en && heard.as_deref() != Some("en") {
+        clip_words(state, &job, &clip, &src, &prog, true, true, cancel).await?
+    } else {
+        None
+    };
+    let heard = heard.or_else(|| english.as_ref().and_then(|t| t.language.clone())).or(configured);
+    let words = words.map(|t| t.words);
 
     // Pauses: gaps between words when there is a transcript, else audio energy.
     let mut segments = None;
@@ -296,12 +329,31 @@ pub async fn render_clip(state: &Arc<AppState>, job_id: &str, clip_id: &str, can
 
     let mut captions: Vec<Caption> = Vec::new();
     if subs {
-        match &words {
+        match english.as_ref().map(|t| &t.words).or(words.as_ref()) {
             Some(w) => {
                 captions = subtitles::build_captions(&silence::remap_words(w, segments.as_deref(), clip.start));
-                state.store.log(job_id, format!("💬 \"{}\": {} baris subtitle diselaraskan dengan suara.", clip.title, captions.len()));
+                let how = if english.is_some() { " (diterjemahkan Whisper ke English)" } else { "" };
+                state.store.log(
+                    job_id,
+                    format!("💬 \"{}\": {} baris subtitle diselaraskan dengan suara{how}.", clip.title, captions.len()),
+                );
             }
             None => captions = silence::remap_captions(&clip.ai_captions, segments.as_deref(), clip.start),
+        }
+        if !captions.is_empty() && translate::needs_agent(&target, heard.as_deref(), english.is_some()) {
+            let name = languages::name(&target).unwrap_or(&target);
+            prog.stage(&format!("Menerjemahkan subtitle ke {name}…"));
+            match translate::translate_captions(state, &job, &clip, &captions, &target, cancel).await {
+                Ok(done) => {
+                    captions = done;
+                    state.store.log(job_id, format!("🌐 \"{}\": subtitle diterjemahkan ke {name}.", clip.title));
+                }
+                Err(AppError::Cancelled) => return Err(AppError::Cancelled),
+                Err(err) => state.store.log(
+                    job_id,
+                    format!("⚠️ \"{}\": subtitle tidak bisa diterjemahkan ke {name} ({err}). Memakai bahasa asli.", clip.title),
+                ),
+            }
         }
     }
     let has_srt = subs && subtitles::write_srt(&captions, &srt_path)?;

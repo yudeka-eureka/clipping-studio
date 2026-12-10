@@ -6,6 +6,9 @@ edition = "2021"
 rust-version = "1.80"
 default-run = "clipping-studio"
 
+# Its own workspace root: Cargo must not adopt a stray Cargo.toml in a parent folder.
+[workspace]
+
 [lib]
 name = "clipping_studio_lib"
 crate-type = ["rlib"]

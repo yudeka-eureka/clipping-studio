@@ -123,6 +123,7 @@ const SETTINGS: DesktopSettings = {
   analysis_mode: "video",
   whisper_model: "small",
   whisper_language: "auto",
+  subtitle_language: "",
   max_concurrent_jobs: 1,
   max_concurrent_renders: 1,
   ai_timeout_minutes: 20,
@@ -188,8 +189,9 @@ function core(overrides: Record<string, (args: Record<string, unknown>) => unkno
           providers: {},
           whisper_models: ["small", "medium"],
           whisper_model_labels: { small: "Cepat", medium: "Seimbang" },
-          whisper_languages: ["auto", "id"],
-          whisper_language_labels: { auto: "Otomatis", id: "Indonesia" },
+          whisper_languages: ["auto", "id", "ja"],
+          whisper_language_labels: { auto: "Otomatis", id: "Indonesia", ja: "Japanese" },
+          subtitle_languages: ["id", "ja"],
           face_tracking: false,
           subtitles_supported: true,
           limits: { cooldown_seconds: 0 },
@@ -332,6 +334,22 @@ describe("Desktop settings", () => {
     expect(invoke).toHaveBeenCalledWith("update_settings", {
       patch: { ytdlp_cookies_from_browser: null },
     });
+  });
+
+  it("picks the subtitle language, defaulting to the video's own", async () => {
+    core();
+    wrap(<DesktopSettingsPage />);
+    const select = (await screen.findByLabelText("Bahasa subtitle")) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect(within(select).getByRole("option", { name: "Japanese" })).toBeTruthy();
+    expect(select).toHaveAccessibleDescription(/agen AI baris demi baris/);
+    await act(async () => {
+      fireEvent.change(select, { target: { value: "ja" } });
+    });
+    expect(invoke).toHaveBeenCalledWith("update_settings", { patch: { subtitle_language: "ja" } });
+    // Spoken languages offer auto-detect plus every language.
+    const spoken = screen.getByLabelText("Bahasa video") as HTMLSelectElement;
+    expect(Array.from(spoken.options).map((o) => o.value)).toEqual(["auto", "id", "ja"]);
   });
 
   it("rolls back and reports a failed save", async () => {

@@ -71,6 +71,8 @@ export interface DesktopSettings {
   analysis_mode: "video" | "keyframes";
   whisper_model: string;
   whisper_language: string;
+  /** Empty = the spoken language. */
+  subtitle_language: string;
   max_concurrent_jobs: number;
   max_concurrent_renders: number;
   ai_timeout_minutes: number;

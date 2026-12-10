@@ -112,6 +112,7 @@ pub async fn whisper_for(state: &AppState, job_id: &str, cancel: &CancellationTo
         model,
         model_name: name,
         language: settings.whisper_language,
+        translate: false,
     }))
 }
 
@@ -127,9 +128,9 @@ async fn transcribe_source(
     let job_dir = state.paths.job_dir(job_id)?;
     let cache = job_dir.join(SOURCE_WORDS);
     let key = whisper::CacheKey::new(0.0, meta.duration, &w.model_name, &w.language);
-    if let Some((k, words)) = whisper::read_cache(&cache) {
+    if let Some((k, t)) = whisper::read_cache(&cache) {
         if k == key {
-            return Ok(words);
+            return Ok(t.words);
         }
     }
     state.store.update(job_id, |job| {
@@ -144,10 +145,11 @@ async fn transcribe_source(
     );
     let store = state.store.clone();
     let on_progress = move |p: f64| store.progress(job_id, None, p, Some("Membuat transkrip video…"));
-    let words = w.transcribe(src, (0.0, meta.duration), "", &job_dir, &on_progress, cancel).await?;
-    whisper::write_cache(&cache, &key, &words)?;
-    state.store.log(job_id, format!("Transkrip selesai: {} kata.", words.len()));
-    Ok(words)
+    let transcript = w.transcribe(src, (0.0, meta.duration), "", &job_dir, &on_progress, cancel).await?;
+    whisper::write_cache(&cache, &key, &transcript)?;
+    let heard = transcript.language.as_deref().and_then(crate::media::languages::name).map(|n| format!(" ({n})")).unwrap_or_default();
+    state.store.log(job_id, format!("Transkrip selesai: {} kata{heard}.", transcript.words.len()));
+    Ok(transcript.words)
 }
 
 /// Remove large temporary analysis files (the staged prompt/transcript/frames stay for reference).

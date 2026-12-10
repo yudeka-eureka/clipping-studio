@@ -7,6 +7,7 @@ pub mod render;
 pub mod silence;
 pub mod source;
 pub mod subtitles;
+pub mod translate;
 
 use std::path::PathBuf;
 use std::sync::Arc;

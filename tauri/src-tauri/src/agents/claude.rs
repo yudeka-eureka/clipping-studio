@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::agents::analysis::{self, extract_json};
 use crate::agents::runner::{exit_detail, int_at, Invocation, Parsed, RawOutput, Usage};
-use crate::agents::staging::StagedContext;
+use crate::agents::staging::{StagedContext, SCHEMA_FILE};
 use crate::agents::{AgentId, AgentInfo, AgentSpec};
 use crate::mcp::register::McpTarget;
 
@@ -43,8 +43,13 @@ pub static SPEC: AgentSpec = AgentSpec {
 pub fn invocation(bin: PathBuf, agent: &AgentInfo, model: Option<&str>, ctx: &StagedContext, repair: Option<&str>) -> Invocation {
     let mut args: Vec<String> = vec!["-p".into(), "--output-format".into(), "json".into()];
     if agent.has("--json-schema") {
+        // Inline JSON. Each staged folder carries its own schema (analysis or translation).
+        let schema = std::fs::read_to_string(ctx.file(SCHEMA_FILE))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .unwrap_or_else(|| analysis::schema(false));
         args.push("--json-schema".into());
-        args.push(analysis::schema(false).to_string());
+        args.push(schema.to_string());
     }
     // Restricted mode drops every command-running tool and confines file tools to the folder.
     if agent.has("--restricted") {
@@ -132,6 +137,21 @@ mod tests {
             has_video: false,
             duration: 30.0,
         }
+    }
+
+    #[test]
+    fn schema_comes_from_the_staged_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(SCHEMA_FILE), r#"{"type":"object","required":["lines"]}"#).unwrap();
+        let mut staged = ctx();
+        staged.dir = dir.path().to_path_buf();
+        let inv = invocation("/bin/claude".into(), &info(SPEC.feature_flags), None, &staged, None);
+        let at = inv.args.iter().position(|a| a == "--json-schema").unwrap();
+        assert!(inv.args[at + 1].contains("\"lines\""));
+        // No file: the analysis schema, as before.
+        let inv = invocation("/bin/claude".into(), &info(SPEC.feature_flags), None, &ctx(), None);
+        let at = inv.args.iter().position(|a| a == "--json-schema").unwrap();
+        assert_eq!(inv.args[at + 1], analysis::schema(false).to_string());
     }
 
     #[test]

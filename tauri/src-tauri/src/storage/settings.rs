@@ -14,7 +14,7 @@ pub const WHISPER_MODELS: &[(&str, &str)] = &[
     ("medium", "Seimbang (~1,5 GB)"),
     ("large-v3-turbo", "Paling akurat, lebih lambat (~1,6 GB)"),
 ];
-pub const WHISPER_LANGUAGES: &[(&str, &str)] = &[("auto", "Otomatis"), ("id", "Indonesia"), ("en", "English")];
+pub use crate::media::languages::SPOKEN_LANGUAGES as WHISPER_LANGUAGES;
 /// Browsers yt-dlp can read cookies from (`--cookies-from-browser`).
 pub const COOKIE_BROWSERS: &[&str] = &["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "safari"];
 
@@ -34,6 +34,9 @@ pub struct AppSettings {
     pub analysis_mode: String,
     pub whisper_model: String,
     pub whisper_language: String,
+    /// Subtitle language: empty = the spoken language. English comes from whisper's own
+    /// translation; any other language is translated line by line by the AI agent.
+    pub subtitle_language: String,
     pub max_concurrent_jobs: u32,
     pub max_concurrent_renders: u32,
     pub execution_timeout_minutes: u32,
@@ -64,6 +67,7 @@ impl Default for AppSettings {
             analysis_mode: "video".into(),
             whisper_model: "small".into(),
             whisper_language: "auto".into(),
+            subtitle_language: String::new(),
             max_concurrent_jobs: 1,
             max_concurrent_renders: 1,
             execution_timeout_minutes: 60,
@@ -129,6 +133,9 @@ impl AppSettings {
         }
         if !WHISPER_LANGUAGES.iter().any(|(l, _)| *l == self.whisper_language) {
             self.whisper_language = "auto".into();
+        }
+        if !crate::media::languages::subtitle_languages().iter().any(|(l, _)| *l == self.subtitle_language) {
+            self.subtitle_language.clear();
         }
         if self.analysis_mode != "video" && self.analysis_mode != "keyframes" {
             self.analysis_mode = "video".into();

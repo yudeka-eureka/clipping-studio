@@ -310,6 +310,9 @@ export interface Translations {
     analysisKeyframes: string;
     whisperModel: string;
     whisperLanguage: string;
+    subtitleLanguage: string;
+    subtitleLanguageSame: string;
+    subtitleLanguageHint: string;
     aiTimeout: string;
     maxJobs: string;
     maxRenders: string;
@@ -1094,6 +1097,10 @@ const translations: Record<Locale, Translations> = {
       analysisKeyframes: "Transkrip + gambar diam (lebih cepat dan hemat)",
       whisperModel: "Model transkripsi",
       whisperLanguage: "Bahasa video",
+      subtitleLanguage: "Bahasa subtitle",
+      subtitleLanguageSame: "Sama dengan bahasa video",
+      subtitleLanguageHint:
+        "English diterjemahkan Whisper langsung di komputer ini. Bahasa lain diterjemahkan agen AI baris demi baris dan memakai sedikit kuota agen.",
       aiTimeout: "Batas waktu AI (menit)",
       maxJobs: "Proyek diproses bersamaan",
       maxRenders: "Klip dirender bersamaan",
@@ -1946,6 +1953,10 @@ const translations: Record<Locale, Translations> = {
       analysisKeyframes: "Transcript + still frames (faster, uses less quota)",
       whisperModel: "Transcription model",
       whisperLanguage: "Video language",
+      subtitleLanguage: "Subtitle language",
+      subtitleLanguageSame: "Same as the video",
+      subtitleLanguageHint:
+        "English is translated by Whisper on this computer. Other languages are translated line by line by your AI agent, which uses a little agent quota.",
       aiTimeout: "AI time limit (minutes)",
       maxJobs: "Projects processed at once",
       maxRenders: "Clips rendered at once",

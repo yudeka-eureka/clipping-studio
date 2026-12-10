@@ -55,6 +55,8 @@ pub async fn studio_config(state: &AppState) -> AppResult<Value> {
         "whisper_language": settings.whisper_language,
         "whisper_languages": WHISPER_LANGUAGES.iter().map(|(l, _)| *l).collect::<Vec<_>>(),
         "whisper_language_labels": labels(WHISPER_LANGUAGES),
+        "subtitle_language": settings.subtitle_language,
+        "subtitle_languages": crate::media::languages::subtitle_languages().iter().map(|(l, _)| *l).collect::<Vec<_>>(),
         "aspects": ASPECTS.iter().map(|(a, _)| *a).collect::<Vec<_>>(),
         "max_filesize_mb": 0,
         "max_duration_minutes": 0,

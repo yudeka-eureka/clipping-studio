@@ -604,6 +604,27 @@ export function DesktopSettingsPage() {
                 ))}
               </select>
             </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
+                {t.desktop.subtitleLanguage}
+                <select
+                  className={SELECT}
+                  aria-describedby="subtitle-language-hint"
+                  value={settings.subtitle_language ?? ""}
+                  onChange={(e) => void save({ subtitle_language: e.target.value })}
+                >
+                  <option value="">{t.desktop.subtitleLanguageSame}</option>
+                  {(config?.subtitle_languages ?? []).map((l) => (
+                    <option key={l} value={l}>
+                      {config?.whisper_language_labels?.[l] ?? l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span id="subtitle-language-hint" className="text-body-sm text-on-surface-variant">
+                {t.desktop.subtitleLanguageHint}
+              </span>
+            </div>
             <div className="flex flex-col gap-1 sm:col-span-2">
               <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
                 {t.desktop.ytCookies}

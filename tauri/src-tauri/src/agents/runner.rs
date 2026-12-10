@@ -178,8 +178,38 @@ pub fn failure_error(agent: &AgentInfo, detail: &str) -> (FailureKind, AppError)
     (kind, AppError::msg(msg))
 }
 
-/// Run → parse → validate, with one repair turn and up to two waits on rate limits.
+/// One headless run with a staged folder, for any JSON answer (clip analysis, subtitle translation).
+pub struct StructuredRequest<'a> {
+    pub agent: &'a AgentInfo,
+    pub model: Option<&'a str>,
+    pub ctx: &'a StagedContext,
+    pub timeout: Duration,
+    pub cancel: &'a CancellationToken,
+    pub log: &'a (dyn Fn(&str) + Send + Sync),
+}
+
+/// Clip analysis: run → parse → validate, with one repair turn and up to two waits on rate limits.
 pub async fn analyze(req: RunRequest<'_>) -> AppResult<AgentResult> {
+    let run = StructuredRequest {
+        agent: req.agent,
+        model: req.model,
+        ctx: req.ctx,
+        timeout: req.timeout,
+        cancel: req.cancel,
+        log: req.log,
+    };
+    let (analysis, usage, attempts) =
+        run_structured(&run, "klip yang valid", |v| analysis::validate(v, req.ctx.duration, req.opts)).await?;
+    Ok(AgentResult { analysis, usage, attempts })
+}
+
+/// Run → parse → `validate`, with one repair turn and up to two waits on rate limits.
+/// `what` names the expected answer in the final error ("klip yang valid").
+pub async fn run_structured<T>(
+    req: &StructuredRequest<'_>,
+    what: &str,
+    validate: impl Fn(&Value) -> Result<T, String>,
+) -> AppResult<(T, Usage, u32)> {
     const RATE_LIMIT_WAITS: [u64; 2] = [30, 90];
     let mut usage = Usage::default();
     let mut repair: Option<String> = None;
@@ -202,8 +232,8 @@ pub async fn analyze(req: RunRequest<'_>) -> AppResult<AgentResult> {
             Ok(p) => {
                 add_usage(&mut usage, &p.usage);
                 let problem = match &p.value {
-                    Some(v) => match analysis::validate(v, req.ctx.duration, req.opts) {
-                        Ok(analysis) => return Ok(AgentResult { analysis, usage, attempts }),
+                    Some(v) => match validate(v) {
+                        Ok(answer) => return Ok((answer, usage, attempts)),
                         Err(problem) => problem,
                     },
                     None => "jawaban tidak berisi JSON".to_string(),
@@ -214,7 +244,7 @@ pub async fn analyze(req: RunRequest<'_>) -> AppResult<AgentResult> {
                     continue;
                 }
                 return Err(AppError::msg(format!(
-                    "{} tidak mengembalikan klip yang valid: {problem}. Coba lagi atau pilih agen lain.",
+                    "{} tidak mengembalikan {what}: {problem}. Coba lagi atau pilih agen lain.",
                     req.agent.label
                 )));
             }
