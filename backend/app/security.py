@@ -218,10 +218,20 @@ def allowed_domains() -> set[str]:
     return domains
 
 
+# DNS64 (RFC 6147) di jaringan IPv6-only menjawab domain yang hanya punya IPv4 dengan
+# 64:ff9b::<IPv4> (RFC 6052); koneksinya lewat NAT64 operator. Python menganggap prefiks ini
+# "reserved", jadi tanpa ini www.youtube.com ditolak di jaringan seperti itu. Yang dinilai
+# adalah IPv4 di dalamnya: 64:ff9b::a00:1 (10.0.0.1) tetap diblokir.
+NAT64_WELL_KNOWN_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+
+
 def is_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """Periksa apakah IP termasuk loopback, private, link-local, multicast, CGNAT, atau reserved."""
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        elif ip in NAT64_WELL_KNOWN_PREFIX:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFF_FFFF)
     return (
         not ip.is_global or
         ip.is_loopback or

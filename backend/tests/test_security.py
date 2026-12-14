@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import socket
 from pathlib import Path
@@ -74,6 +75,25 @@ def test_reject_domain_resolving_to_private_ip(monkeypatch):
     with patch("socket.getaddrinfo", return_value=fake_addrinfo):
         with pytest.raises(security.SecurityValidationError, match="IP privat atau localhost"):
             security.validate_video_url("https://malicious-domain.com/video.mp4")
+
+
+def test_nat64_addresses_are_judged_by_the_ipv4_inside():
+    # 64:ff9b::8efb:9704 = 142.251.151.4 (Google), as a DNS64 resolver answers www.youtube.com.
+    assert not security.is_ip_blocked(ipaddress.ip_address("64:ff9b::8efb:9704"))
+    assert security.is_ip_blocked(ipaddress.ip_address("64:ff9b::a00:1"))  # 10.0.0.1
+    assert security.is_ip_blocked(ipaddress.ip_address("64:ff9b::7f00:1"))  # 127.0.0.1
+    assert security.is_ip_blocked(ipaddress.ip_address("64:ff9b::a9fe:a9fe"))  # metadata
+    assert security.is_ip_blocked(ipaddress.ip_address("64:ff9b:1::8efb:9704"))  # local-use prefix
+
+
+def test_allow_youtube_on_a_dns64_network():
+    fake_addrinfo = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("64:ff9b::8efb:9704", 443, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("142.251.157.4", 443)),
+    ]
+    with patch("socket.getaddrinfo", return_value=fake_addrinfo):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        assert security.validate_video_url(url) == url
 
 
 def test_reject_failed_dns_resolution(monkeypatch):
