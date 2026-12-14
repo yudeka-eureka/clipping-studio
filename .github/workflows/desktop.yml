@@ -1,18 +1,13 @@
 name: Desktop app
 
-# Tests on every change to the desktop app; installers on manual runs and on `desktop-v*` tags.
-# Independent of deploy.yml (the VPS deployment).
+# Tests on every change to the desktop app; installers (Linux .AppImage/.deb, macOS .dmg,
+# Windows .exe/.msi) on manual runs and on `desktop-v*` tags. Independent of deploy.yml.
 on:
   pull_request:
     paths: ["tauri/**", "frontend/**", ".github/workflows/desktop.yml"]
   push:
     tags: ["desktop-v*"]
   workflow_dispatch:
-    inputs:
-      facetrack:
-        description: "Bundle the face-tracking add-on (large: ~180 MB per platform)"
-        type: boolean
-        default: true
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -105,7 +100,8 @@ jobs:
             bundles: app,dmg
             facetrack: true
           - name: macOS Intel
-            # Cross-compiled on Apple silicon; PyInstaller cannot cross-build, so no face-tracking add-on.
+            # Cross-compiled on Apple silicon. MediaPipe publishes no Intel-Mac build, so this
+            # installer has no face tracker (the app greys out the Face focus layout).
             os: macos-latest
             target: x86_64-apple-darwin
             bundles: app,dmg
@@ -125,8 +121,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
+          # GStreamer plugins: `bundleMediaFramework` copies them into the AppImage so clip
+          # previews play on systems without them.
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libdbus-1-dev pkg-config patchelf ninja-build
+            libdbus-1-dev pkg-config patchelf ninja-build \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -164,9 +163,10 @@ jobs:
       - name: Build transcriber CLI sidecar
         run: python tauri/scripts/build_transcribe.py --target ${{ matrix.target }}
 
+      # Bundled in every installer MediaPipe supports (all but Intel Macs).
       - name: Build face-tracking sidecar
         id: facetrack
-        if: matrix.facetrack && (github.event_name != 'workflow_dispatch' || inputs.facetrack)
+        if: matrix.facetrack
         shell: bash
         run: |
           python -m pip install -r tauri/sidecars/facetrack/requirements.txt
@@ -197,7 +197,7 @@ jobs:
         working-directory: tauri
         shell: bash
         env:
-          # Baked in as the default account server (Settings → Akun can change it).
+          # Optional: replaces the account server built into storage/settings.rs.
           CLIPPING_VPS_URL: ${{ vars.CLIPPING_VPS_URL }}
         run: |
           pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} \

@@ -26,7 +26,7 @@ pub enum AppError {
     Io(#[from] std::io::Error),
     #[error("JSON: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("Jaringan: {0}")]
+    #[error("{}", network_message(.0))]
     Http(#[from] reqwest::Error),
     #[error("Keychain: {0}")]
     Secret(String),
@@ -35,6 +35,26 @@ pub enum AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+/// What went wrong with a request, in words, plus the lowest-level cause for support.
+fn network_message(err: &reqwest::Error) -> String {
+    let what = if err.is_timeout() {
+        "Server tidak menjawab tepat waktu. Periksa koneksi internet, lalu coba lagi."
+    } else if err.is_connect() {
+        "Tidak bisa terhubung ke server. Periksa koneksi internet, lalu coba lagi."
+    } else if err.is_builder() {
+        "Alamat server tidak valid."
+    } else if err.is_decode() || err.is_body() {
+        "Jawaban server tidak bisa dibaca."
+    } else {
+        "Gagal menghubungi server."
+    };
+    let mut cause: &dyn std::error::Error = err;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    format!("{what} ({cause})")
+}
 
 impl AppError {
     pub fn msg(message: impl Into<String>) -> AppError {
@@ -106,5 +126,14 @@ mod tests {
         let err = AppError::AuthRequired("membuat proyek".into());
         assert_eq!(err.status(), 401);
         assert!(err.to_string().contains("membuat proyek"));
+    }
+
+    #[test]
+    fn network_errors_say_what_happened() {
+        // The address users typed before the server was built in: no `http://`.
+        let err = reqwest::Client::new().get("43.173.20.240:18080").build().unwrap_err();
+        let text = AppError::from(err).to_string();
+        assert!(text.starts_with("Alamat server tidak valid. ("), "{text}");
+        assert!(!text.contains("builder error"), "{text}");
     }
 }

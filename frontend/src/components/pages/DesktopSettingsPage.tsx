@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Toggle } from "@/components/studio/Toggle";
 import { apiConfig, type StudioConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { copyText } from "@/lib/clipboard";
 import {
   COOKIE_BROWSERS,
   MCP_AGENT,
   desktopApi,
+  type AgentId,
   type AgentInfo,
   type AgentScan,
   type AgentStatus,
@@ -53,6 +55,57 @@ function AgentStatusPill({ status }: { status: AgentStatus }) {
     >
       {label[status]}
     </span>
+  );
+}
+
+const KNOWN_AGENTS: readonly AgentId[] = ["agy", "claude", "codex", "gemini"];
+
+/** "14 Des 2026 10.20" / "Dec 14, 2026, 10:20 AM" from unix seconds. */
+function formatWhen(seconds: number, locale: string): string {
+  return new Date(seconds * 1000).toLocaleString(locale === "id" ? "id-ID" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+/** The agent's next step in the UI language (the core's own text only for agents unknown here). */
+function AgentHint({ agent }: { agent: AgentInfo }) {
+  const { t } = useI18n();
+  const className = "text-body-sm text-on-surface-variant";
+  if (!KNOWN_AGENTS.includes(agent.id)) {
+    return agent.hint ? <p className={className}>{agent.hint}</p> : null;
+  }
+  const template = {
+    not_installed: t.desktop.agentHintInstall,
+    needs_login: t.desktop.agentHintLogin,
+    gui_only: t.desktop.agentHintGui,
+    ready: null,
+    ready_gui: null,
+  }[agent.status];
+  if (!template) return null;
+  const name =
+    agent.status === "not_installed" && agent.id === "claude"
+      ? `${agent.label} (claude.com/claude-code)`
+      : agent.label;
+  const parts = template
+    .split("{agent}")
+    .join(name)
+    .split("{app}")
+    .join(agent.gui?.label ?? agent.label)
+    .split("{cmd}");
+  return (
+    <p data-testid="agent-hint" className={className}>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <code className="rounded bg-surface-container px-1 font-mono text-[12px] text-on-surface">
+              {agent.id}
+            </code>
+          )}
+          {part}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
@@ -124,7 +177,7 @@ function AgentRow({
           {agent.cli_path}
         </p>
       )}
-      {agent.hint && <p className="text-body-sm text-on-surface-variant">{agent.hint}</p>}
+      <AgentHint agent={agent} />
       {!agent.verified && runnable && (
         <p className="text-body-sm text-on-surface-variant">{t.desktop.unverifiedHint}</p>
       )}
@@ -172,47 +225,78 @@ function AgentRow({
   );
 }
 
+type McpAction = "connect" | "disconnect" | "update";
+
+function Spinner() {
+  return (
+    <span
+      className="material-symbols-outlined text-[16px] motion-safe:animate-spin"
+      aria-hidden="true"
+    >
+      progress_activity
+    </span>
+  );
+}
+
 function McpRow({
   target,
   busy,
-  onToggle,
+  onAction,
 }: {
   target: McpTargetStatus;
-  busy: boolean;
-  onToggle: (connect: boolean) => void;
+  busy: McpAction | null;
+  onAction: (action: McpAction) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  let state: string;
+  if (!target.registered) {
+    state = target.detected ? t.desktop.statusGuiOnly : t.desktop.notDetected;
+  } else if (target.stale) {
+    state = t.desktop.mcpStale.split("{app}").join(target.label);
+  } else if (target.last_seen) {
+    state = t.desktop.mcpLastUsed.replace("{time}", formatWhen(target.last_seen, locale));
+  } else {
+    state = t.desktop.mcpNotUsed;
+  }
   return (
     <li
       data-testid={`mcp-${target.target}`}
       className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-lowest p-space-sm ring-1 ring-outline-variant/40"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="font-title-sm text-title-sm font-medium text-on-surface">{target.label}</p>
-        <p className="text-body-sm text-on-surface-variant">
-          {target.registered
-            ? t.desktop.connected
-            : target.detected
-              ? t.desktop.statusGuiOnly
-              : t.desktop.notDetected}
+        <p
+          data-testid="mcp-state"
+          className={cn(
+            "text-body-sm",
+            target.stale ? "text-on-surface" : "text-on-surface-variant",
+          )}
+        >
+          {state}
         </p>
       </div>
-      <button
-        type="button"
-        disabled={busy}
-        className={target.registered ? BTN_TONAL : BTN_PRIMARY}
-        onClick={() => onToggle(!target.registered)}
-      >
-        {busy && (
-          <span
-            className="material-symbols-outlined text-[16px] motion-safe:animate-spin"
-            aria-hidden="true"
+      <div className="flex items-center gap-2">
+        {target.stale && (
+          <button
+            type="button"
+            disabled={busy !== null}
+            className={BTN_PRIMARY}
+            onClick={() => onAction("update")}
           >
-            progress_activity
-          </span>
+            {busy === "update" && <Spinner />}
+            {t.desktop.mcpUpdate}
+          </button>
         )}
-        {target.registered ? t.desktop.disconnect : t.desktop.connect}
-      </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          className={target.registered ? BTN_TONAL : BTN_PRIMARY}
+          onClick={() => onAction(target.registered ? "disconnect" : "connect")}
+        >
+          {(busy === "connect" || busy === "disconnect") && <Spinner />}
+          {target.registered ? t.desktop.disconnect : t.desktop.connect}
+        </button>
+      </div>
     </li>
   );
 }
@@ -297,8 +381,7 @@ export function DesktopSettingsPage() {
   const [config, setConfig] = useState<StudioConfig | null>(null);
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
   const [checking, setChecking] = useState(false);
-  const [mcpBusy, setMcpBusy] = useState<string | null>(null);
-  const [vpsUrl, setVpsUrl] = useState("");
+  const [mcpBusy, setMcpBusy] = useState<{ target: string; action: McpAction } | null>(null);
 
   const runScan = useCallback(
     async (refresh: boolean) => {
@@ -317,23 +400,20 @@ export function DesktopSettingsPage() {
   const runDoctor = useCallback(async () => {
     setChecking(true);
     try {
-      setDoctor(await desktopApi.doctor());
+      setDoctor(await desktopApi.doctor(locale));
     } catch (err) {
       toast.error(t.desktop.loadFailed.replace("{error}", errorText(err)));
     } finally {
       setChecking(false);
     }
-  }, [t]);
+  }, [t, locale]);
 
   useEffect(() => {
     void runScan(false);
     void runDoctor();
     desktopApi
       .getSettings()
-      .then((s) => {
-        setSettings(s);
-        setVpsUrl(s.vps_url);
-      })
+      .then(setSettings)
       .catch(() => {});
     apiConfig
       .get()
@@ -353,19 +433,20 @@ export function DesktopSettingsPage() {
     }
   };
 
-  const toggleMcp = async (target: McpTargetStatus, connect: boolean) => {
-    setMcpBusy(target.target);
+  const runMcp = async (target: McpTargetStatus, action: McpAction) => {
+    setMcpBusy({ target: target.target, action });
     try {
       setScan(
-        await (connect
-          ? desktopApi.connectMcp(target.target)
-          : desktopApi.disconnectMcp(target.target)),
+        await (action === "disconnect"
+          ? desktopApi.disconnectMcp(target.target)
+          : desktopApi.connectMcp(target.target)),
       );
-      toast.success(
-        (connect ? t.desktop.connectedToast : t.desktop.disconnectedToast)
-          .split("{app}")
-          .join(target.label),
-      );
+      const message = {
+        connect: t.desktop.connectedToast,
+        update: t.desktop.updatedToast,
+        disconnect: t.desktop.disconnectedToast,
+      }[action];
+      toast.success(message.split("{app}").join(target.label));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -375,17 +456,19 @@ export function DesktopSettingsPage() {
 
   const agents = scan?.agents ?? [];
   const defaultAgent = settings?.default_agent ?? null;
-  const scannedAt = scan
-    ? new Date(scan.scanned_at * 1000).toLocaleString(locale === "id" ? "id-ID" : "en-US", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : null;
-  const mcpCommand = scan?.mcp_server
-    ? [scan.mcp_server.command, ...scan.mcp_server.args]
-        .map((p) => (p.includes(" ") ? `"${p}"` : p))
-        .join(" ")
-    : null;
+  const scannedAt = scan ? formatWhen(scan.scanned_at, locale) : null;
+  const mcpCommand = scan?.mcp_server?.display ?? null;
+  const mcpClients = scan?.mcp_clients ?? [];
+
+  const copyMcpCommand = async () => {
+    if (!mcpCommand) return;
+    try {
+      await copyText(mcpCommand);
+      toast.success(t.desktop.mcpCopied, { id: "mcp-command-copied" });
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-space-lg px-4 py-space-md sm:px-space-lg sm:py-space-lg">
@@ -456,11 +539,36 @@ export function DesktopSettingsPage() {
             <McpRow
               key={target.target}
               target={target}
-              busy={mcpBusy === target.target}
-              onToggle={(connect) => void toggleMcp(target, connect)}
+              busy={mcpBusy?.target === target.target ? mcpBusy.action : null}
+              onAction={(action) => void runMcp(target, action)}
             />
           ))}
         </ul>
+        {mcpClients.length > 0 && (
+          <div className="rounded-xl bg-surface-container-lowest p-space-sm ring-1 ring-outline-variant/40">
+            <h3 className="text-label-lg font-medium text-on-surface">
+              {t.desktop.mcpClientsTitle}
+            </h3>
+            <ul data-testid="mcp-clients" className="mt-1 flex flex-col gap-1">
+              {mcpClients.map((client) => (
+                <li
+                  key={client.name}
+                  className="flex flex-wrap items-baseline justify-between gap-x-space-sm text-body-sm"
+                >
+                  <span className="text-on-surface">
+                    {client.label}
+                    {client.version && (
+                      <span className="text-on-surface-variant"> {client.version}</span>
+                    )}
+                  </span>
+                  <span className="text-on-surface-variant">
+                    {formatWhen(client.last_seen, locale)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <label className="flex items-center justify-between gap-space-sm rounded-xl bg-surface-container-lowest p-space-sm ring-1 ring-outline-variant/40">
           <span className="text-body-md text-on-surface">
             {t.desktop.isDefault}: {t.desktop.mcpAgentOption}
@@ -476,9 +584,23 @@ export function DesktopSettingsPage() {
             <summary className="cursor-pointer text-label-lg font-medium text-on-surface">
               {t.desktop.mcpManual}
             </summary>
-            <code className="mt-2 block break-all rounded-lg bg-surface-container p-2 font-mono text-[12px] text-on-surface">
-              {mcpCommand}
-            </code>
+            <div className="mt-2 flex items-start gap-2">
+              <code
+                data-testid="mcp-command"
+                className="block min-w-0 flex-1 break-all rounded-lg bg-surface-container p-2 font-mono text-[12px] text-on-surface"
+              >
+                {mcpCommand}
+              </code>
+              <button type="button" className={BTN_TONAL} onClick={() => void copyMcpCommand()}>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  content_copy
+                </span>
+                {t.desktop.mcpCopy}
+              </button>
+            </div>
+            {mcpCommand.includes("~") && (
+              <p className="mt-1 text-body-sm text-on-surface-variant">{t.desktop.mcpManualHint}</p>
+            )}
           </details>
         )}
       </Section>
@@ -537,24 +659,6 @@ export function DesktopSettingsPage() {
             </button>
           )}
         </div>
-        <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">
-          {t.desktop.vpsUrl}
-          <input
-            id="vps-url"
-            className={INPUT}
-            type="url"
-            inputMode="url"
-            value={vpsUrl}
-            placeholder="https://"
-            onChange={(e) => setVpsUrl(e.target.value)}
-            onBlur={() =>
-              settings &&
-              vpsUrl.trim() !== settings.vps_url &&
-              void save({ vps_url: vpsUrl.trim() })
-            }
-          />
-          <span className="text-body-sm">{t.desktop.vpsUrlHint}</span>
-        </label>
       </Section>
 
       <PublishingSettings />
@@ -582,13 +686,15 @@ export function DesktopSettingsPage() {
                 value={settings.whisper_model}
                 onChange={(e) => void save({ whisper_model: e.target.value })}
               >
-                {(config?.whisper_models ?? [settings.whisper_model]).map((m) => (
-                  <option key={m} value={m}>
-                    {config?.whisper_model_labels?.[m]
-                      ? `${m} · ${config.whisper_model_labels[m]}`
-                      : m}
-                  </option>
-                ))}
+                {(config?.whisper_models ?? [settings.whisper_model]).map((m) => {
+                  const label =
+                    t.desktop.whisperModelLabels[m] ?? config?.whisper_model_labels?.[m];
+                  return (
+                    <option key={m} value={m}>
+                      {label ? `${m} · ${label}` : m}
+                    </option>
+                  );
+                })}
               </select>
             </label>
             <label className="flex flex-col gap-1 text-label-md text-on-surface-variant">

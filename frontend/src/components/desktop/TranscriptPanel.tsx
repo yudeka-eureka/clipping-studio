@@ -2,29 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { Clip, Job } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { desktopApi, type Transcript } from "@/lib/desktop-api";
 import { useI18n } from "@/lib/i18n";
 import { isoLanguage, languageLabel } from "@/lib/languages";
 import { clock, inClip } from "@/lib/transcript";
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    // Some webviews refuse the async clipboard; the old way still works there.
-  }
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  const ok = document.execCommand("copy");
-  area.remove();
-  if (!ok) throw new Error("copy failed");
-}
 
 /**
  * Desktop: the whole-video transcript whisper made for the AI. Lines of the selected clip are

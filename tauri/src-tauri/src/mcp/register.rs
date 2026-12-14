@@ -11,8 +11,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::error::{AppError, AppResult};
+use crate::storage::paths::AppPaths;
 
 pub const SERVER_NAME: &str = "clipping_studio";
+/// Linux folders every desktop session has on PATH: a binary installed there (deb/rpm) is
+/// registered by name, so the entry survives reinstalls and reads the same for every user.
+const SYSTEM_BIN_DIRS: &[&str] = &["/usr/bin", "/usr/local/bin", "/bin"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,16 +61,109 @@ impl McpTarget {
 pub struct ServerCommand {
     pub command: String,
     pub args: Vec<String>,
+    /// The same command for people to read and paste into a terminal: the home folder as `~`
+    /// (`%USERPROFILE%` on Windows) instead of this user's own path.
+    pub display: String,
+}
+
+/// The file other apps should start. Inside an AppImage that is the `.AppImage` itself: the
+/// running executable sits in a mount point that changes every launch.
+fn launch_path() -> AppResult<PathBuf> {
+    if cfg!(target_os = "linux") {
+        if let Some(appimage) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
+            return Ok(appimage);
+        }
+    }
+    let exe = std::env::current_exe()?;
+    Ok(exe.canonicalize().unwrap_or(exe))
+}
+
+/// `/usr/bin/clipping-studio` → `clipping-studio`; anything else stays a full path.
+fn command_for(exe: &Path, linux: bool) -> String {
+    match (exe.parent(), exe.file_name()) {
+        (Some(dir), Some(name)) if linux && SYSTEM_BIN_DIRS.iter().any(|d| Path::new(d) == dir) => {
+            name.to_string_lossy().into_owned()
+        }
+        _ => exe.to_string_lossy().into_owned(),
+    }
+}
+
+/// `--data-dir` is only written when the data lives somewhere other than the standard folder.
+fn args_for(data_dir: &Path, standard: &Path) -> Vec<String> {
+    let mut args = vec!["--mcp".to_string()];
+    if data_dir != standard {
+        args.push("--data-dir".into());
+        args.push(data_dir.to_string_lossy().into_owned());
+    }
+    args
+}
+
+/// One shell word, with the home folder shortened (`~/…` or `%USERPROFILE%\…`).
+fn display_word(word: &str, home: Option<&Path>, windows: bool) -> String {
+    let (prefix, rest) = match home.and_then(|h| Path::new(word).strip_prefix(h).ok()) {
+        Some(rest) if !rest.as_os_str().is_empty() => {
+            (if windows { "%USERPROFILE%\\" } else { "~/" }, rest.to_string_lossy().into_owned())
+        }
+        _ => ("", word.to_string()),
+    };
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./:%\\+=@,".contains(c);
+    if rest.chars().all(plain) {
+        return format!("{prefix}{rest}");
+    }
+    if windows {
+        format!("\"{prefix}{rest}\"")
+    } else {
+        // `~` only expands outside quotes, so the quotes start after `~/`.
+        format!("{prefix}'{}'", rest.replace('\'', "'\\''"))
+    }
+}
+
+fn display_for(command: &str, args: &[String], home: Option<&Path>, windows: bool) -> String {
+    std::iter::once(command)
+        .chain(args.iter().map(String::as_str))
+        .map(|word| display_word(word, home, windows))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The data folder an MCP command line points at (`--data-dir`, else the standard one).
+fn data_dir_of(args: &[String], standard: &Path) -> PathBuf {
+    args.iter()
+        .position(|a| a == "--data-dir")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| standard.to_path_buf())
+}
+
+/// A registered command as a file: names are looked up like the GUI app would (system dirs),
+/// paths are canonicalized; a file that is gone stays as written.
+fn resolve_program(command: &str) -> PathBuf {
+    let path = Path::new(command);
+    let found = if path.components().count() == 1 {
+        SYSTEM_BIN_DIRS.iter().map(|d| Path::new(d).join(command)).find(|p| p.is_file())
+    } else {
+        None
+    };
+    let path = found.unwrap_or_else(|| path.to_path_buf());
+    path.canonicalize().unwrap_or(path)
 }
 
 impl ServerCommand {
     pub fn current(data_dir: &Path) -> AppResult<ServerCommand> {
-        let exe = std::env::current_exe()?;
-        let exe = exe.canonicalize().unwrap_or(exe);
-        Ok(ServerCommand {
-            command: exe.to_string_lossy().into_owned(),
-            args: vec!["--mcp".into(), "--data-dir".into(), data_dir.to_string_lossy().into_owned()],
-        })
+        let linux = cfg!(target_os = "linux");
+        let command = command_for(&launch_path()?, linux);
+        let args = args_for(data_dir, &AppPaths::standard_data_dir());
+        let display = display_for(&command, &args, dirs::home_dir().as_deref(), cfg!(windows));
+        Ok(ServerCommand { command, args, display })
+    }
+
+    /// Whether a registered entry starts this app on this data folder. Entries left by another
+    /// copy (a dev build, an AppImage's old mount point, a moved install) do not.
+    pub fn matches(&self, command: &str, args: &[String]) -> bool {
+        let standard = AppPaths::standard_data_dir();
+        args.iter().any(|a| a == "--mcp")
+            && resolve_program(command) == resolve_program(&self.command)
+            && data_dir_of(args, &standard) == data_dir_of(&self.args, &standard)
     }
 }
 
@@ -77,7 +174,12 @@ pub struct TargetStatus {
     /// The app (or its config folder) exists on this machine.
     pub detected: bool,
     pub registered: bool,
+    /// Registered, but for another copy of Clipping Studio (Connect again updates it).
+    pub stale: bool,
     pub config_path: Option<String>,
+    /// When this app last connected, and the name it reported (see `mcp::clients`).
+    pub last_seen: Option<f64>,
+    pub client: Option<String>,
 }
 
 fn home() -> PathBuf {
@@ -124,21 +226,51 @@ fn detected(target: McpTarget) -> bool {
     }
 }
 
-pub fn status(target: McpTarget) -> TargetStatus {
+/// Our entry in a target's config file: `Some((command, args))` when present.
+fn registered_entry(target: McpTarget, path: &Path) -> Option<(String, Vec<String>)> {
+    match target {
+        McpTarget::Codex => {
+            let doc = fs::read_to_string(path).ok()?.parse::<toml_edit::DocumentMut>().ok()?;
+            let entry = doc.get("mcp_servers")?.get(SERVER_NAME)?;
+            let command = entry.get("command").and_then(|c| c.as_str()).unwrap_or("").to_string();
+            let args = entry
+                .get("args")
+                .and_then(|a| a.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            Some((command, args))
+        }
+        _ => {
+            let root = read_json(path).ok().flatten()?;
+            let entry = root.get("mcpServers")?.get(SERVER_NAME)?;
+            let command = entry.get("command").and_then(Value::as_str).unwrap_or("").to_string();
+            let args = entry
+                .get("args")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            Some((command, args))
+        }
+    }
+}
+
+/// `current`: the command this app would register now, to spot entries for another copy.
+pub fn status(target: McpTarget, current: Option<&ServerCommand>) -> TargetStatus {
     let path = config_path(target);
-    let registered = match target {
-        McpTarget::Codex => fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| raw.parse::<toml_edit::DocumentMut>().ok())
-            .is_some_and(|doc| doc.get("mcp_servers").and_then(|s| s.get(SERVER_NAME)).is_some()),
-        _ => read_json(&path).ok().flatten().is_some_and(|v| v["mcpServers"].get(SERVER_NAME).is_some()),
+    let entry = registered_entry(target, &path);
+    let stale = match (&entry, current) {
+        (Some((command, args)), Some(current)) => !current.matches(command, args),
+        _ => false,
     };
     TargetStatus {
         target,
         label: target.label(),
         detected: detected(target) || path.is_file(),
-        registered,
+        registered: entry.is_some(),
+        stale,
         config_path: Some(path.to_string_lossy().into_owned()),
+        last_seen: None,
+        client: None,
     }
 }
 
@@ -293,7 +425,80 @@ mod tests {
     }
 
     fn server() -> ServerCommand {
-        ServerCommand { command: "/Apps/Clipping Studio/clipping-studio".into(), args: vec!["--mcp".into()] }
+        ServerCommand {
+            command: "/Apps/Clipping Studio/clipping-studio".into(),
+            args: vec!["--mcp".into()],
+            display: String::new(),
+        }
+    }
+
+    #[test]
+    fn installed_copies_register_without_this_machines_paths() {
+        assert_eq!(command_for(Path::new("/usr/bin/clipping-studio"), true), "clipping-studio");
+        assert_eq!(command_for(Path::new("/usr/bin/clipping-studio"), false), "/usr/bin/clipping-studio");
+        assert_eq!(
+            command_for(Path::new("/home/u/Apps/Clipping_Studio.AppImage"), true),
+            "/home/u/Apps/Clipping_Studio.AppImage"
+        );
+        let standard = Path::new("/home/u/.local/share/com.clippingstudio.desktop");
+        assert_eq!(args_for(standard, standard), ["--mcp"]);
+        assert_eq!(args_for(Path::new("/data/cs"), standard), ["--mcp", "--data-dir", "/data/cs"]);
+    }
+
+    #[test]
+    fn shown_command_uses_the_home_folder_not_the_users_path() {
+        let home = Path::new("/home/someone");
+        let args = vec!["--mcp".to_string()];
+        assert_eq!(
+            display_for("/home/someone/Apps/Clipping_Studio.AppImage", &args, Some(home), false),
+            "~/Apps/Clipping_Studio.AppImage --mcp"
+        );
+        assert_eq!(
+            display_for("/home/someone/My Apps/clipping-studio", &args, Some(home), false),
+            "~/'My Apps/clipping-studio' --mcp"
+        );
+        assert_eq!(display_for("clipping-studio", &args, Some(home), false), "clipping-studio --mcp");
+        assert_eq!(
+            display_for("/Applications/Clipping Studio.app/Contents/MacOS/clipping-studio", &args, Some(home), false),
+            "'/Applications/Clipping Studio.app/Contents/MacOS/clipping-studio' --mcp"
+        );
+        let win_home = Path::new(r"C:\Users\someone");
+        if cfg!(windows) {
+            assert_eq!(
+                display_for(r"C:\Users\someone\AppData\Local\Clipping Studio\clipping-studio.exe", &args, Some(win_home), true),
+                r#""%USERPROFILE%\AppData\Local\Clipping Studio\clipping-studio.exe" --mcp"#
+            );
+        }
+    }
+
+    #[test]
+    fn entries_for_another_copy_are_stale() {
+        let (_guard, dir) = tmp("bin");
+        fs::create_dir_all(&dir).unwrap();
+        let here = dir.join("clipping-studio");
+        fs::write(&here, b"").unwrap();
+        let current = ServerCommand { command: here.to_string_lossy().into(), args: vec!["--mcp".into()], display: String::new() };
+        let mcp = vec!["--mcp".to_string()];
+        assert!(current.matches(&current.command, &mcp));
+        let standard = AppPaths::standard_data_dir().to_string_lossy().into_owned();
+        let explicit = vec!["--mcp".to_string(), "--data-dir".into(), standard];
+        assert!(current.matches(&current.command, &explicit), "the standard folder, written out, is the same");
+        assert!(!current.matches("/tmp/.mount_gone/usr/bin/clipping-studio", &mcp), "old AppImage mount");
+        assert!(!current.matches(&current.command, &["--mcp".into(), "--data-dir".into(), "/elsewhere".into()]));
+        assert!(!current.matches(&current.command, &[]), "not started as an MCP server");
+    }
+
+    #[test]
+    fn status_reads_back_the_registered_command() {
+        let (_guard, path) = tmp("claude_desktop_config.json");
+        merge_json(&path, Some(&server())).unwrap();
+        let (command, args) = registered_entry(McpTarget::ClaudeDesktop, &path).unwrap();
+        assert_eq!(command, "/Apps/Clipping Studio/clipping-studio");
+        assert_eq!(args, ["--mcp"]);
+        let (_guard_toml, toml) = tmp("config.toml");
+        merge_codex_toml(&toml, Some(&server())).unwrap();
+        assert_eq!(registered_entry(McpTarget::Codex, &toml).unwrap().1, ["--mcp"]);
+        assert!(registered_entry(McpTarget::Codex, Path::new("/nonexistent/config.toml")).is_none());
     }
 
     #[test]

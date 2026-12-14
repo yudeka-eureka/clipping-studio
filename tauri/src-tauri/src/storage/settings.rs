@@ -18,9 +18,19 @@ pub use crate::media::languages::SPOKEN_LANGUAGES as WHISPER_LANGUAGES;
 /// Browsers yt-dlp can read cookies from (`--cookies-from-browser`).
 pub const COOKIE_BROWSERS: &[&str] = &["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "safari"];
 
-/// Build-time default for the account server (`CLIPPING_VPS_URL=https://... cargo tauri build`).
-pub fn default_vps_url() -> String {
-    option_env!("CLIPPING_VPS_URL").unwrap_or("").trim_end_matches('/').to_string()
+/// The Clipping Studio server (accounts, install heartbeat). Its nginx forwards `/api/*` to the
+/// backend. Not a setting: users never type it.
+const SERVER_URL: &str = "http://43.173.20.240:18080";
+
+/// The account server: `CLIPPING_VPS_URL` at build time replaces the built-in address; debug
+/// builds also read `CLIPPING_STUDIO_SERVER_URL` at run time, for a local backend.
+pub fn server_url() -> String {
+    let runtime = if cfg!(debug_assertions) { std::env::var("CLIPPING_STUDIO_SERVER_URL").ok() } else { None };
+    let url = runtime
+        .filter(|u| !u.trim().is_empty())
+        .or_else(|| option_env!("CLIPPING_VPS_URL").filter(|u| !u.trim().is_empty()).map(str::to_string))
+        .unwrap_or_else(|| SERVER_URL.to_string());
+    url.trim().trim_end_matches('/').to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -46,7 +56,6 @@ pub struct AppSettings {
     /// Off by default: copy-prompt / paste-JSON export for web chat surfaces.
     pub manual_prompt_pack: bool,
     pub telemetry_enabled: bool,
-    pub vps_url: String,
     /// `cloudinary`, `r2`, or empty. Credentials themselves live in the keychain.
     pub media_host: String,
     /// Non-secret media host fields (cloud name, R2 account id, bucket, public URL).
@@ -75,7 +84,6 @@ impl Default for AppSettings {
             job_retention_hours: 0,
             manual_prompt_pack: false,
             telemetry_enabled: true,
-            vps_url: default_vps_url(),
             media_host: String::new(),
             media_config: BTreeMap::new(),
             default_logo: None,
@@ -144,7 +152,6 @@ impl AppSettings {
         self.max_concurrent_renders = self.max_concurrent_renders.clamp(1, 8);
         self.execution_timeout_minutes = self.execution_timeout_minutes.clamp(5, 24 * 60);
         self.ai_timeout_minutes = self.ai_timeout_minutes.clamp(1, 6 * 60);
-        self.vps_url = self.vps_url.trim().trim_end_matches('/').to_string();
         if self.media_host != "cloudinary" && self.media_host != "r2" {
             self.media_host.clear();
         }
@@ -184,15 +191,30 @@ mod tests {
             .patched(&json!({
                 "whisper_model": "tiny",
                 "max_concurrent_jobs": 50,
-                "vps_url": " https://vps.example.com/ ",
+                "vps_url": "43.173.20.240:18080",
                 "not_a_setting": true,
                 "manual_prompt_pack": true
             }))
             .unwrap();
         assert_eq!(s.whisper_model, "small");
         assert_eq!(s.max_concurrent_jobs, 4);
-        assert_eq!(s.vps_url, "https://vps.example.com");
+        assert!(!serde_json::to_value(&s).unwrap().as_object().unwrap().contains_key("vps_url"), "the server is not a setting");
         assert!(s.manual_prompt_pack);
+    }
+
+    #[test]
+    fn the_built_in_server_is_a_full_url() {
+        let url = reqwest::Url::parse(&server_url()).expect("parses without a base");
+        assert!(matches!(url.scheme(), "http" | "https"));
+        assert!(url.host_str().is_some_and(|h| !h.is_empty()));
+        assert!(!server_url().ends_with('/'));
+    }
+
+    #[test]
+    fn an_old_stored_server_address_is_ignored() {
+        let db = Db::open_in_memory().unwrap();
+        db.set_setting("vps_url", &json!("43.173.20.240:18080")).unwrap();
+        assert_eq!(AppSettings::load(&db).unwrap(), AppSettings::default());
     }
 
     #[test]

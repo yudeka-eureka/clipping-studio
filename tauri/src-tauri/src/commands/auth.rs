@@ -50,14 +50,11 @@ fn cached_profile(user: &Value) -> Value {
     })
 }
 
-fn vps_url(state: &AppState) -> AppResult<String> {
-    let url = state.settings()?.vps_url;
-    if url.is_empty() {
-        return Err(AppError::Invalid(
-            "Alamat server akun (VPS) belum diatur. Isi di Pengaturan → Akun.".into(),
-        ));
+fn server_url(state: &AppState) -> AppResult<String> {
+    if state.server_url.is_empty() {
+        return Err(AppError::Invalid("Aplikasi ini dibuat tanpa alamat server akun.".into()));
     }
-    Ok(url)
+    Ok(state.server_url.clone())
 }
 
 /// `detail` from a FastAPI error body, else the raw text.
@@ -79,7 +76,7 @@ fn error_detail(status: reqwest::StatusCode, body: &str) -> String {
 async fn post_json(state: &AppState, path: &str, body: Value) -> AppResult<Value> {
     let response = state
         .http
-        .post(format!("{}{path}", vps_url(state)?))
+        .post(format!("{}{path}", server_url(state)?))
         .timeout(REQUEST_TIMEOUT)
         .json(&body)
         .send()
@@ -177,7 +174,7 @@ pub async fn auth_me(state: State<'_, Arc<AppState>>) -> AppResult<Value> {
     let Some(token) = state.secrets.get(TOKEN_KEY)? else {
         return Ok(json!({ "ok": true, "user": null, "offline": false }));
     };
-    let Ok(base) = vps_url(&state) else {
+    let Ok(base) = server_url(&state) else {
         return Ok(json!({ "ok": true, "user": offline_user(&state)?, "offline": true }));
     };
     let response = state
@@ -225,6 +222,19 @@ pub async fn auth_logout(state: State<'_, Arc<AppState>>) -> AppResult<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The built-in server answers through the app's own HTTP client (read-only: no sign-in).
+    /// `cargo test live_server_reachable -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn live_server_reachable() {
+        let state = crate::state::testing::test_state_with_server(&crate::storage::settings::server_url());
+        let response = state.http.get(format!("{}/api/auth/me", server_url(&state).unwrap())).send().await.unwrap();
+        assert!(response.status().is_success(), "HTTP {}", response.status());
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["ok"], true);
+        assert!(body["user"].is_null());
+    }
 
     #[test]
     fn credential_token_never_reaches_the_webview() {

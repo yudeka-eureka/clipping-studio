@@ -1,7 +1,7 @@
 //! Install heartbeat (`POST /api/telemetry/desktop-heartbeat` on the VPS), so the team can count
 //! desktop installs. Sends exactly: a random install id, the app version, OS, CPU architecture,
 //! and the account id when signed in. Never paths, titles, transcripts, media URLs or credentials.
-//! Off when `telemetry_enabled` is false or no VPS address is set; at most once a day, plus once
+//! Off when `telemetry_enabled` is false or the build has no server address; at most once a day, plus once
 //! right after signing in so the install gets linked to the account.
 
 use std::sync::Arc;
@@ -59,7 +59,7 @@ pub fn due(last: Option<&Value>, user_id: Option<i64>, now: i64) -> bool {
 /// Sends the heartbeat when it is enabled and due. Returns whether one was sent.
 pub async fn send_if_due(state: &AppState) -> AppResult<bool> {
     let settings = state.settings()?;
-    if !settings.telemetry_enabled || settings.vps_url.is_empty() {
+    if !settings.telemetry_enabled || state.server_url.is_empty() {
         return Ok(false);
     }
     let user_id = signed_in_user_id(state);
@@ -69,7 +69,7 @@ pub async fn send_if_due(state: &AppState) -> AppResult<bool> {
     }
     let mut req = state
         .http
-        .post(format!("{}/api/telemetry/desktop-heartbeat", settings.vps_url))
+        .post(format!("{}/api/telemetry/desktop-heartbeat", state.server_url))
         .timeout(TIMEOUT)
         .json(&payload(&install_id(state)?, user_id));
     // The token only proves the account id to the server; it is the same one the app signs in with.
@@ -112,7 +112,7 @@ pub fn nudge(state: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::testing::test_state;
+    use crate::state::testing::{test_state, test_state_with_server};
 
     #[test]
     fn payload_has_only_the_documented_fields() {
@@ -149,9 +149,8 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_heartbeat() {
-        let state = test_state();
         let url = std::env::var("CLIPPING_LIVE_VPS").expect("CLIPPING_LIVE_VPS");
-        state.settings().unwrap().patched(&json!({ "vps_url": url })).unwrap().save(&state.db).unwrap();
+        let state = test_state_with_server(&url);
         assert!(send_if_due(&state).await.unwrap(), "first heartbeat is accepted");
         assert!(!send_if_due(&state).await.unwrap(), "not due again the same day");
         eprintln!("install_id={}", install_id(&state).unwrap());
@@ -159,11 +158,12 @@ mod tests {
 
     #[tokio::test]
     async fn stays_quiet_when_disabled_or_without_a_server() {
+        // Telemetry on, but no server address.
         let state = test_state();
-        // Telemetry on, but no VPS address (builds may bake one in via CLIPPING_VPS_URL).
-        state.settings().unwrap().patched(&json!({ "vps_url": "" })).unwrap().save(&state.db).unwrap();
         assert!(!send_if_due(&state).await.unwrap());
-        state.settings().unwrap().patched(&json!({ "vps_url": "http://127.0.0.1:9", "telemetry_enabled": false })).unwrap().save(&state.db).unwrap();
+        // A server, but telemetry off.
+        let state = test_state_with_server("http://127.0.0.1:9");
+        state.settings().unwrap().patched(&json!({ "telemetry_enabled": false })).unwrap().save(&state.db).unwrap();
         assert!(!send_if_due(&state).await.unwrap());
         assert!(state.db.get_setting(INSTALL_ID_KEY).unwrap().is_none(), "no id is even created");
     }

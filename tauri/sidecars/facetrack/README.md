@@ -1,8 +1,8 @@
 # clipping-facetrack
 
-Optional face-tracking add-on for Clipping Studio desktop. When it is installed, the **Fokus wajah**
-layout crops each clip around whoever is talking; without it the app greys that layout out and
-uses a center crop.
+Face tracker for Clipping Studio desktop, bundled in every installer except the Intel-Mac one
+(MediaPipe publishes no Intel-Mac build). With it, the **Fokus wajah** layout crops each clip
+around whoever is talking; without it the app greys that layout out and uses a center crop.
 
 It is a port of `backend/app/facetrack.py` to the **MediaPipe Tasks API** (`FaceDetector` with
 BlazeFace full-range + `FaceLandmarker` for lip movement). The legacy `mp.solutions` API that the
@@ -47,7 +47,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Models are pinned by SHA-256 in `models.json`. The one-file binary is large (~180 MB on Linux,
-mostly OpenCV and MediaPipe), which is why the add-on is optional.
+mostly OpenCV and MediaPipe). `python tauri/scripts/build_desktop.py` builds it together with the
+installers.
 
 ## Tests
 

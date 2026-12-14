@@ -63,7 +63,7 @@ async fn doctor() -> i32 {
             return 1;
         }
     };
-    let report = crate::doctor::run(&state).await;
+    let report = crate::doctor::run(&state, crate::doctor::Lang::parse(std::env::var("LANG").ok().as_deref())).await;
     match serde_json::to_string_pretty(&report) {
         Ok(text) => {
             println!("{text}");

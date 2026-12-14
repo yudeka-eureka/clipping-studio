@@ -18,7 +18,8 @@ use crate::pipeline;
 use crate::state::AppState;
 
 async fn rescan(state: &AppState) -> AppResult<ScanReport> {
-    let report = scanner::scan(&state.paths.data_dir).await;
+    let mut report = scanner::scan(&state.paths.data_dir).await;
+    scanner::refresh_mcp(&mut report, &state.db);
     state.set_agents(report.clone());
     let mut settings = state.settings()?;
     settings.last_agent_scan = Some(report.scanned_at);
@@ -40,7 +41,7 @@ async fn rescan(state: &AppState) -> AppResult<ScanReport> {
 pub async fn list_agents(state: State<'_, Arc<AppState>>, refresh: Option<bool>) -> AppResult<ScanReport> {
     match state.cached_agents() {
         Some(mut report) if !refresh.unwrap_or(false) => {
-            scanner::refresh_mcp(&mut report);
+            scanner::refresh_mcp(&mut report, &state.db);
             Ok(report)
         }
         _ => rescan(&state).await,
@@ -59,7 +60,8 @@ async fn set_mcp(state: &AppState, target: &str, connect: bool) -> AppResult<Sca
         Some(report) => report,
         None => scanner::scan(&state.paths.data_dir).await,
     };
-    scanner::refresh_mcp(&mut report);
+    report.mcp_server = Some(server);
+    scanner::refresh_mcp(&mut report, &state.db);
     state.set_agents(report.clone());
     Ok(report)
 }

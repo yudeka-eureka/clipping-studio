@@ -100,7 +100,8 @@ pub async fn get_settings(state: State<'_, Arc<AppState>>) -> AppResult<AppSetti
     state.settings()
 }
 
+/// `lang`: the UI language (`id` or `en`) the report's text is written in.
 #[tauri::command]
-pub async fn doctor(state: State<'_, Arc<AppState>>) -> AppResult<DoctorReport> {
-    Ok(doctor::run(&state).await)
+pub async fn doctor(state: State<'_, Arc<AppState>>, lang: Option<String>) -> AppResult<DoctorReport> {
+    Ok(doctor::run(&state, doctor::Lang::parse(lang.as_deref())).await)
 }

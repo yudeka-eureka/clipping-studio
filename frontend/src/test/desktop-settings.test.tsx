@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopSettingsPage } from "@/components/pages/DesktopSettingsPage";
 import { UploadPage } from "@/components/pages/UploadPage";
 import { setDesktopPaths } from "@/lib/desktop";
-import type { AgentScan, DesktopSettings, DoctorReport } from "@/lib/desktop-api";
+import type { AgentScan, DesktopSettings, DoctorReport, McpTargetStatus } from "@/lib/desktop-api";
 import { I18nProvider } from "@/lib/i18n";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -36,15 +36,20 @@ const target = (
   t: "claude_desktop" | "codex" | "antigravity",
   label: string,
   registered = false,
-) => ({
+  extra: Partial<McpTargetStatus> = {},
+): McpTargetStatus => ({
   target: t,
   label,
   detected: t !== "codex",
   registered,
+  stale: false,
   config_path: `/home/u/${t}.json`,
+  last_seen: null,
+  client: null,
+  ...extra,
 });
 
-function scan(registered = false): AgentScan {
+function scan(registered = false, mcp: Partial<AgentScan> = {}): AgentScan {
   return {
     agents: [
       {
@@ -112,8 +117,14 @@ function scan(registered = false): AgentScan {
       target("codex", "Codex (Desktop/CLI)"),
       target("antigravity", "Antigravity"),
     ],
-    mcp_server: { command: "/opt/Clipping Studio/clipping-studio", args: ["--mcp"] },
+    mcp_server: {
+      command: "/home/u/Apps/Clipping_Studio.AppImage",
+      args: ["--mcp"],
+      display: "~/Apps/Clipping_Studio.AppImage --mcp",
+    },
+    mcp_clients: [],
     scanned_at: 1_765_000_000,
+    ...mcp,
   };
 }
 
@@ -130,7 +141,6 @@ const SETTINGS: DesktopSettings = {
   job_retention_hours: 0,
   manual_prompt_pack: false,
   telemetry_enabled: true,
-  vps_url: "https://accounts.example.com",
   ytdlp_cookies_from_browser: null,
   last_agent_scan: null,
 };
@@ -257,6 +267,114 @@ describe("Desktop settings", () => {
     );
     expect(within(gemini).queryByRole("combobox")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("list_agents", { refresh: false });
+    // Next steps come from the UI's own words, with the command to run.
+    expect(within(codex).getByTestId("agent-hint")).toHaveTextContent(
+      "Codex sudah terpasang, tapi belum masuk. Jalankan codex di terminal, lalu masuk.",
+    );
+    expect(within(gemini).getByTestId("agent-hint")).toHaveTextContent(
+      "Pasang Gemini CLI, lalu jalankan gemini sekali di terminal untuk masuk.",
+    );
+    expect(within(agy).queryByTestId("agent-hint")).toBeNull();
+  });
+
+  it("has no server address field: the account server is built in", async () => {
+    core();
+    wrap(<DesktopSettingsPage />);
+    await screen.findByTestId("agent-agy");
+    expect(document.getElementById("vps-url")).toBeNull();
+    expect(screen.queryByText(/Alamat server|server address/i)).toBeNull();
+    const update = invoke.mock.calls.find(([cmd]) => cmd === "update_settings");
+    expect(update).toBeUndefined();
+  });
+
+  it("is all English when the app is in English", async () => {
+    localStorage.setItem("clipping_studio_locale", "en");
+    try {
+      core();
+      wrap(<DesktopSettingsPage />);
+      const codex = await screen.findByTestId("agent-codex");
+      await waitFor(() =>
+        expect(within(codex).getByTestId("agent-hint")).toHaveTextContent(
+          "Codex is installed but not signed in. Run codex in a terminal and sign in.",
+        ),
+      );
+      const model = (await screen.findByLabelText("Transcription model")) as HTMLSelectElement;
+      expect(Array.from(model.options).map((o) => o.textContent)).toEqual([
+        "small · Fast, decent accuracy (~490 MB)",
+        "medium · Balanced (~1.5 GB)",
+      ]);
+      const spoken = screen.getByLabelText("Video language") as HTMLSelectElement;
+      expect(Array.from(spoken.options).map((o) => o.textContent)).toEqual([
+        "Detect automatically",
+        "Indonesian",
+        "Japanese",
+      ]);
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("doctor", { lang: "en" }));
+    } finally {
+      localStorage.removeItem("clipping_studio_locale");
+    }
+  });
+
+  it("names the AI apps that connected and updates an entry left by another copy", async () => {
+    const connected = target("claude_desktop", "Claude Desktop", true, {
+      last_seen: 1_765_000_000,
+      client: "Claude Desktop",
+    });
+    const stale = target("codex", "Codex (Desktop/CLI)", true, { stale: true });
+    const clients = [
+      {
+        name: "claude-ai",
+        title: null,
+        version: "0.14.2",
+        last_seen: 1_765_000_000,
+        target: "claude_desktop" as const,
+        label: "Claude Desktop",
+      },
+      {
+        name: "cursor-vscode",
+        title: "Cursor",
+        version: "1.2.0",
+        last_seen: 1_764_000_000,
+        target: null,
+        label: "Cursor",
+      },
+    ];
+    const report = scan(true, {
+      mcp_targets: [connected, stale, target("antigravity", "Antigravity")],
+      mcp_clients: clients,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    core({ list_agents: () => report, connect_mcp: () => report });
+    wrap(<DesktopSettingsPage />);
+
+    const claude = await screen.findByTestId("mcp-claude_desktop");
+    expect(within(claude).getByTestId("mcp-state")).toHaveTextContent(
+      /Terhubung · terakhir dipakai/,
+    );
+    expect(within(claude).queryByRole("button", { name: "Perbarui" })).toBeNull();
+
+    const codex = screen.getByTestId("mcp-codex");
+    expect(within(codex).getByTestId("mcp-state")).toHaveTextContent(
+      "Terhubung ke salinan lain Clipping Studio. Klik Perbarui agar Codex (Desktop/CLI) memakai aplikasi ini.",
+    );
+    await act(async () => {
+      fireEvent.click(within(codex).getByRole("button", { name: "Perbarui" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("connect_mcp", { target: "codex" });
+
+    const list = screen.getByTestId("mcp-clients");
+    expect(list).toHaveTextContent("Claude Desktop 0.14.2");
+    expect(list).toHaveTextContent("Cursor 1.2.0");
+
+    // The manual command shows the home folder as ~, never this machine's own path.
+    const command = screen.getByTestId("mcp-command");
+    expect(command).toHaveTextContent("~/Apps/Clipping_Studio.AppImage --mcp");
+    expect(command.textContent).not.toContain("/home/u");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Salin/ }));
+    });
+    expect(writeText).toHaveBeenCalledWith("~/Apps/Clipping_Studio.AppImage --mcp");
   });
 
   it("saves the default agent and model choices", async () => {
@@ -304,6 +422,7 @@ describe("Desktop settings", () => {
     wrap(<DesktopSettingsPage />);
     const face = await screen.findByTestId("check-facetrack");
     expect(face).toHaveTextContent("Pasang paket pelacak wajah.");
+    expect(invoke).toHaveBeenCalledWith("doctor", { lang: "id" });
     expect(screen.getByText(/123\.4/)).toBeInTheDocument();
     expect(screen.getByText(/File terenkripsi|Encrypted file/)).toBeInTheDocument();
 

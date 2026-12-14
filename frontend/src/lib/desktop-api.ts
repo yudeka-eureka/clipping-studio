@@ -14,7 +14,23 @@ export interface McpTargetStatus {
   label: string;
   detected: boolean;
   registered: boolean;
+  /** Registered for another copy of the app (a dev build, a moved install). */
+  stale: boolean;
   config_path: string | null;
+  /** Unix seconds this app last connected, and the name it reported. */
+  last_seen: number | null;
+  client: string | null;
+}
+
+/** An app that connected over MCP, by the `clientInfo` it sent. */
+export interface McpClient {
+  name: string;
+  title: string | null;
+  version: string | null;
+  last_seen: number;
+  target: McpTarget | null;
+  /** What to call it: its title, a known app name, or the name it sent. */
+  label: string;
 }
 
 export interface AgentInfo {
@@ -35,7 +51,9 @@ export interface AgentInfo {
 export interface AgentScan {
   agents: AgentInfo[];
   mcp_targets: McpTargetStatus[];
-  mcp_server: { command: string; args: string[] } | null;
+  /** `display`: the command with the home folder as `~`, for people to read and paste. */
+  mcp_server: { command: string; args: string[]; display: string } | null;
+  mcp_clients: McpClient[];
   scanned_at: number;
 }
 
@@ -79,7 +97,6 @@ export interface DesktopSettings {
   job_retention_hours: number;
   manual_prompt_pack: boolean;
   telemetry_enabled: boolean;
-  vps_url: string;
   /** yt-dlp reads YouTube cookies from this browser (`null` = off). */
   ytdlp_cookies_from_browser: string | null;
   last_agent_scan: number | null;
@@ -188,7 +205,8 @@ export const desktopApi = {
   listAgents: (refresh = false) => desktopInvoke<AgentScan>("list_agents", { refresh }),
   connectMcp: (target: McpTarget) => desktopInvoke<AgentScan>("connect_mcp", { target }),
   disconnectMcp: (target: McpTarget) => desktopInvoke<AgentScan>("disconnect_mcp", { target }),
-  doctor: () => desktopInvoke<DoctorReport>("doctor"),
+  /** `lang`: the UI language the report's text comes back in. */
+  doctor: (lang: string) => desktopInvoke<DoctorReport>("doctor", { lang }),
   getSettings: () => desktopInvoke<DesktopSettings>("get_settings"),
   updateSettings: (patch: Partial<DesktopSettings>) =>
     desktopInvoke<DesktopSettings>("update_settings", { patch }),

@@ -61,6 +61,11 @@ impl AppPaths {
         if let Some(dir) = std::env::var_os("CLIPPING_STUDIO_DATA_DIR") {
             return PathBuf::from(dir);
         }
+        AppPaths::standard_data_dir()
+    }
+
+    /// The data dir without overrides: the one Tauri's `app_data_dir()` returns.
+    pub fn standard_data_dir() -> PathBuf {
         dirs::data_dir()
             .unwrap_or_else(|| dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".local/share"))
             .join(APP_IDENTIFIER)

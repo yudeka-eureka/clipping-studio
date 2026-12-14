@@ -225,6 +225,12 @@ pub fn handle(state: &AppState, session: &mut Session, line: &str) -> Option<Val
                 .or_else(|| params.pointer("/clientInfo/name"))
                 .and_then(Value::as_str)
                 .map(|s| s.chars().take(60).collect());
+            // So Settings → MCP can show which app connected; never fails the handshake.
+            match crate::mcp::clients::remember(&state.db, params.get("clientInfo"), crate::models::now_secs()) {
+                Ok(Some(client)) => session.client = Some(client.display_name()),
+                Ok(None) => {}
+                Err(err) => eprintln!("clipping-studio mcp: could not record the client: {err}"),
+            }
             json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
@@ -313,7 +319,10 @@ mod tests {
         let mut s = Session::default();
         let init = call(&state, &mut s, 1, "initialize", json!({ "protocolVersion": "2025-06-18", "clientInfo": { "name": "claude-ai" } }));
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(s.client.as_deref(), Some("claude-ai"));
+        assert_eq!(s.client.as_deref(), Some("Claude Desktop"));
+        let seen = crate::mcp::clients::list(&state.db);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].target, Some(crate::mcp::register::McpTarget::ClaudeDesktop));
         let future = call(&state, &mut s, 2, "initialize", json!({ "protocolVersion": "2099-01-01" }));
         assert_eq!(future["result"]["protocolVersion"], SUPPORTED_VERSIONS[0]);
         assert!(handle(&state, &mut s, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());

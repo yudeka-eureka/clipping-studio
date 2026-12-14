@@ -65,6 +65,8 @@ pub struct AppState {
     pub events: SharedEvents,
     pub runtime: Arc<PipelineRuntime>,
     pub http: reqwest::Client,
+    /// The account server (`settings::server_url()`); empty in tests, so nothing goes out.
+    pub server_url: String,
     pub capabilities: RwLock<Option<Capabilities>>,
     /// Last installed-agent scan (Settings → Agen AI); `None` until the first scan.
     pub agents: RwLock<Option<crate::agents::scanner::ScanReport>>,
@@ -72,6 +74,10 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(data_dir: PathBuf, events: SharedEvents) -> AppResult<Arc<AppState>> {
+        AppState::with_server(data_dir, events, crate::storage::settings::server_url())
+    }
+
+    pub fn with_server(data_dir: PathBuf, events: SharedEvents, server_url: String) -> AppResult<Arc<AppState>> {
         let paths = AppPaths::new(data_dir)?;
         let db = Db::open(&paths.db_path)?;
         let settings = AppSettings::load(&db)?;
@@ -89,6 +95,7 @@ impl AppState {
             store,
             events,
             http,
+            server_url,
             capabilities: RwLock::new(None),
             agents: RwLock::new(None),
         }))
@@ -141,8 +148,13 @@ pub(crate) mod testing {
     }
 
     pub(crate) fn test_state() -> TestState {
+        test_state_with_server("")
+    }
+
+    pub(crate) fn test_state_with_server(server_url: &str) -> TestState {
         let dir = tempfile::tempdir().expect("temp dir");
-        let state = AppState::new(dir.path().to_path_buf(), Arc::new(NoopEvents)).expect("state");
+        let state = AppState::with_server(dir.path().to_path_buf(), Arc::new(NoopEvents), server_url.into())
+            .expect("state");
         TestState { state, _dir: dir }
     }
 }

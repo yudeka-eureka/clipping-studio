@@ -6,7 +6,9 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::agents::{AgentId, AgentInfo, AgentSpec, AgentStatus, ModelOption};
-use crate::mcp::register::{self, ServerCommand, TargetStatus};
+use crate::mcp::clients::{self, McpClient};
+use crate::mcp::register::{self, McpTarget, ServerCommand, TargetStatus};
+use crate::storage::sqlite::Db;
 use crate::sys::{env_path, process};
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -19,6 +21,8 @@ pub struct ScanReport {
     pub mcp_targets: Vec<TargetStatus>,
     /// What GUI apps should launch (shown for manual setup).
     pub mcp_server: Option<ServerCommand>,
+    /// Apps that connected over MCP, by the name they reported, most recent first.
+    pub mcp_clients: Vec<McpClient>,
     pub scanned_at: f64,
 }
 
@@ -125,8 +129,8 @@ pub fn parse_agy_models(text: &str) -> Vec<ModelOption> {
         .collect()
 }
 
-async fn probe(spec: &'static AgentSpec) -> AgentInfo {
-    let gui = spec.gui.map(register::status);
+async fn probe(spec: &'static AgentSpec, server: Option<&ServerCommand>) -> AgentInfo {
+    let gui = spec.gui.map(|target| register::status(target, server));
     let cli = find_binary(spec);
     let (version, features, mut models) = match &cli {
         Some(bin) => {
@@ -191,12 +195,27 @@ pub fn classify(spec: &AgentSpec, has_cli: bool, logged_in: bool, gui: Option<&T
     (status, hint)
 }
 
-/// Re-read MCP registrations (fast, no subprocesses) after connecting or disconnecting.
-pub fn refresh_mcp(report: &mut ScanReport) {
-    report.mcp_targets = crate::mcp::register::McpTarget::ALL.into_iter().map(register::status).collect();
+fn target_statuses(server: Option<&ServerCommand>, clients: &[McpClient]) -> Vec<TargetStatus> {
+    McpTarget::ALL
+        .into_iter()
+        .map(|target| {
+            let mut status = register::status(target, server);
+            if let Some(client) = clients.iter().find(|c| c.target == Some(target)) {
+                status.last_seen = Some(client.last_seen);
+                status.client = Some(client.display_name());
+            }
+            status
+        })
+        .collect()
+}
+
+/// Re-read MCP registrations and connected apps (fast, no subprocesses).
+pub fn refresh_mcp(report: &mut ScanReport, db: &Db) {
+    report.mcp_clients = clients::list(db);
+    report.mcp_targets = target_statuses(report.mcp_server.as_ref(), &report.mcp_clients);
     for agent in &mut report.agents {
         let spec = agent.id.spec();
-        agent.gui = spec.gui.map(register::status);
+        agent.gui = spec.gui.and_then(|target| report.mcp_targets.iter().find(|t| t.target == target).cloned());
         let (status, hint) = classify(spec, agent.cli_path.is_some(), agent.logged_in, agent.gui.as_ref());
         agent.status = status;
         agent.hint = hint;
@@ -204,12 +223,14 @@ pub fn refresh_mcp(report: &mut ScanReport) {
 }
 
 pub async fn scan(data_dir: &Path) -> ScanReport {
-    let probes = AgentId::ALL.map(|id| probe(id.spec()));
+    let server = ServerCommand::current(data_dir).ok();
+    let probes = AgentId::ALL.map(|id| probe(id.spec(), server.as_ref()));
     let agents = futures_util::future::join_all(probes).await;
     ScanReport {
         agents,
-        mcp_targets: crate::mcp::register::McpTarget::ALL.into_iter().map(register::status).collect(),
-        mcp_server: ServerCommand::current(data_dir).ok(),
+        mcp_targets: target_statuses(server.as_ref(), &[]),
+        mcp_server: server,
+        mcp_clients: Vec::new(),
         scanned_at: crate::models::now_secs(),
     }
 }

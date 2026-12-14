@@ -15,6 +15,31 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// PyInstaller one-file sidecars unpack themselves on first start; give them time.
 const FACETRACK_TIMEOUT: Duration = Duration::from_secs(90);
 
+/// Language of the report's text (the UI language the Settings page passes in).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Lang {
+    #[default]
+    Id,
+    En,
+}
+
+impl Lang {
+    /// `id…` is Indonesian; any other language tag (`en`, `en_US.UTF-8`, `de`) is English.
+    pub fn parse(raw: Option<&str>) -> Lang {
+        match raw.map(str::trim) {
+            Some(code) if !code.is_empty() && !code.to_ascii_lowercase().starts_with("id") => Lang::En,
+            _ => Lang::Id,
+        }
+    }
+
+    fn pick(self, id: &'static str, en: &'static str) -> &'static str {
+        match self {
+            Lang::Id => id,
+            Lang::En => en,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum CheckStatus {
@@ -104,11 +129,11 @@ pub fn whisper_model_path(state: &AppState, model: &str) -> std::path::PathBuf {
     crate::media::whisper::model_path(&state.paths.models_dir, model)
 }
 
-async fn check_ffmpeg(state: &AppState) -> (Check, bool, bool) {
+async fn check_ffmpeg(state: &AppState, lang: Lang) -> (Check, bool, bool) {
     let mut check = Check::new("ffmpeg", "FFmpeg", true);
     let Some(tool) = state.tools.resolve(Tool::Ffmpeg) else {
-        check.detail = "Tidak ditemukan.".into();
-        check.hint = Some(install_hint("ffmpeg"));
+        check.detail = lang.pick("Tidak ditemukan.", "Not found.").into();
+        check.hint = Some(install_hint("ffmpeg", lang));
         return (check, false, false);
     };
     check.path = Some(tool.path.display().to_string());
@@ -120,7 +145,7 @@ async fn check_ffmpeg(state: &AppState) -> (Check, bool, bool) {
     );
     let Some((true, version_out, _)) = version else {
         check.status = CheckStatus::Error;
-        check.detail = "Ditemukan tapi gagal dijalankan.".into();
+        check.detail = lang.pick("Ditemukan tapi gagal dijalankan.", "Found, but it fails to run.").into();
         return (check, false, false);
     };
     check.version = first_line(&version_out);
@@ -135,11 +160,17 @@ async fn check_ffmpeg(state: &AppState) -> (Check, bool, bool) {
     }
     if missing.is_empty() {
         check.status = CheckStatus::Ok;
-        check.detail = "H.264 + subtitle siap.".into();
+        check.detail = lang.pick("H.264 + subtitle siap.", "H.264 and subtitles ready.").into();
     } else {
         check.status = CheckStatus::Warning;
-        check.detail = format!("Tidak ada {}.", missing.join(", "));
-        check.hint = Some("Pakai build FFmpeg lengkap (mis. dari gyan.dev / evermeet / paket distro).".into());
+        check.detail = format!("{} {}.", lang.pick("Tidak ada", "Missing"), missing.join(", "));
+        check.hint = Some(
+            lang.pick(
+                "Pakai build FFmpeg lengkap (mis. dari gyan.dev / evermeet / paket distro).",
+                "Use a full FFmpeg build (for example from gyan.dev, evermeet or your distro's package).",
+            )
+            .into(),
+        );
     }
     (check, true, has_subs)
 }
@@ -151,11 +182,12 @@ async fn check_simple(
     label: &'static str,
     required: bool,
     version_args: &[&str],
+    lang: Lang,
 ) -> Check {
     let mut check = Check::new(id, label, required);
     let Some(found) = state.tools.resolve(tool) else {
-        check.detail = "Tidak ditemukan.".into();
-        check.hint = Some(install_hint(tool.bin_name()));
+        check.detail = lang.pick("Tidak ditemukan.", "Not found.").into();
+        check.hint = Some(install_hint(tool.bin_name(), lang));
         return check;
     };
     check.path = Some(found.path.display().to_string());
@@ -164,33 +196,38 @@ async fn check_simple(
         Some((true, out, err)) => {
             check.status = CheckStatus::Ok;
             check.version = first_line(&out).or_else(|| first_line(&err));
-            check.detail = "Siap.".into();
+            check.detail = lang.pick("Siap.", "Ready.").into();
         }
         _ => {
             check.status = CheckStatus::Error;
-            check.detail = "Ditemukan tapi gagal dijalankan.".into();
+            check.detail = lang.pick("Ditemukan tapi gagal dijalankan.", "Found, but it fails to run.").into();
         }
     }
     check
 }
 
-async fn check_whisper(state: &AppState, model: &str) -> (Check, Check) {
+async fn check_whisper(state: &AppState, model: &str, lang: Lang) -> (Check, Check) {
     let mut cli = Check::new("whisper-cli", "Whisper (whisper.cpp)", false);
     match state.tools.resolve(Tool::WhisperCli) {
         Some(found) => {
             cli.path = Some(found.path.display().to_string());
             cli.source = Some(found.source);
             cli.status = CheckStatus::Ok;
-            cli.detail = "Siap untuk transkrip & subtitle per kata.".into();
+            cli.detail = lang.pick("Siap untuk transkrip & subtitle per kata.", "Ready for transcripts and word-timed subtitles.").into();
         }
         None => {
-            cli.detail = "Tidak ditemukan: subtitle memakai waktu perkiraan AI, dan agen yang tidak bisa menonton \
-                          video (Claude, Codex) tidak bisa memilih klip dari video bersuara."
+            cli.detail = lang
+                .pick(
+                    "Tidak ditemukan: subtitle memakai waktu perkiraan AI, dan agen yang tidak bisa menonton \
+                     video (Claude, Codex) tidak bisa memilih klip dari video bersuara.",
+                    "Not found: subtitles use the AI's estimated timing, and agents that cannot watch video \
+                     (Claude, Codex) cannot pick clips from spoken video.",
+                )
                 .into();
-            cli.hint = Some(install_hint("whisper-cli"));
+            cli.hint = Some(install_hint("whisper-cli", lang));
         }
     }
-    let mut model_check = Check::new("whisper-model", "Model Whisper", false);
+    let mut model_check = Check::new("whisper-model", lang.pick("Model Whisper", "Whisper model"), false);
     let path = whisper_model_path(state, model);
     model_check.path = Some(path.display().to_string());
     if crate::media::whisper::model_ready(&state.paths.models_dir, model) {
@@ -199,17 +236,41 @@ async fn check_whisper(state: &AppState, model: &str) -> (Check, Check) {
         model_check.detail = format!("{model} ({:.0} MB)", size as f64 / 1e6);
     } else {
         let size = crate::media::whisper::model_info(model).map(|m| m.size as f64 / 1e6).unwrap_or(0.0);
-        model_check.detail = format!("Model {model} belum diunduh.");
-        model_check.hint = Some(format!("Diunduh otomatis saat transkrip pertama (sekali saja, sekitar {size:.0} MB)."));
+        model_check.detail = match lang {
+            Lang::Id => format!("Model {model} belum diunduh."),
+            Lang::En => format!("The {model} model is not downloaded yet."),
+        };
+        model_check.hint = Some(match lang {
+            Lang::Id => format!("Diunduh otomatis saat transkrip pertama (sekali saja, sekitar {size:.0} MB)."),
+            Lang::En => format!("It downloads on the first transcript (once, about {size:.0} MB)."),
+        });
     }
     (cli, model_check)
 }
 
-async fn check_facetrack(state: &AppState) -> (Check, bool) {
-    let mut check = Check::new("facetrack", "Pelacak wajah (MediaPipe)", false);
+async fn check_facetrack(state: &AppState, lang: Lang) -> (Check, bool) {
+    let mut check = Check::new("facetrack", lang.pick("Pelacak wajah (MediaPipe)", "Face tracker (MediaPipe)"), false);
     let Some(found) = state.tools.resolve(Tool::Facetrack) else {
-        check.detail = "Add-on clipping-facetrack belum terpasang: tata letak \"Fokus wajah\" dinonaktifkan.".into();
-        check.hint = Some("Pasang add-on clipping-facetrack atau pakai tata letak Crop/Blur.".into());
+        check.detail = lang
+            .pick(
+                "Pelacak wajah tidak ada di instalasi ini: tata letak \"Fokus wajah\" dinonaktifkan.",
+                "The face tracker is not part of this install, so the \"Face focus\" layout is off.",
+            )
+            .into();
+        check.hint = Some(
+            if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+                lang.pick(
+                    "MediaPipe belum tersedia untuk Mac Intel. Pakai tata letak Crop atau Blur.",
+                    "MediaPipe is not available for Intel Macs. Use the Crop or Blur layout.",
+                )
+            } else {
+                lang.pick(
+                    "Pasang ulang Clipping Studio dari installer resmi (pelacak wajah ikut di dalamnya), atau pakai tata letak Crop/Blur.",
+                    "Reinstall Clipping Studio from the official installer (it includes the face tracker), or use the Crop or Blur layout.",
+                )
+            }
+            .into(),
+        );
         return (check, false);
     };
     check.path = Some(found.path.display().to_string());
@@ -225,7 +286,7 @@ async fn check_facetrack(state: &AppState) -> (Check, bool) {
                 .map(|v| format!("mediapipe {v}"));
             if ready {
                 check.status = CheckStatus::Ok;
-                check.detail = "Siap.".into();
+                check.detail = lang.pick("Siap.", "Ready.").into();
             } else {
                 check.status = CheckStatus::Error;
                 check.detail = report
@@ -234,49 +295,71 @@ async fn check_facetrack(state: &AppState) -> (Check, bool) {
                     .and_then(|v| v.as_str())
                     .map(str::to_string)
                     .or_else(|| first_line(&err))
-                    .unwrap_or_else(|| "Pemeriksaan gagal.".into());
+                    .unwrap_or_else(|| lang.pick("Pemeriksaan gagal.", "The check failed.").into());
             }
             (check.clone(), ready)
         }
         None => {
             check.status = CheckStatus::Error;
-            check.detail = "Tidak merespons pemeriksaan (--check).".into();
+            check.detail = lang.pick("Tidak merespons pemeriksaan (--check).", "No answer to the check (--check).").into();
             (check, false)
         }
     }
 }
 
 /// WebKitGTK plays `<video>` through GStreamer; without an H.264 decoder clips show black frames.
-async fn check_gstreamer() -> Option<Check> {
+async fn check_gstreamer(lang: Lang) -> Option<Check> {
     if os_name() != "linux" {
         return None;
     }
-    let mut check = Check::new("gstreamer-h264", "Pemutar video (GStreamer H.264)", false);
+    let gst_hint = lang.pick(
+        "Pasang gstreamer1.0-libav (Debian/Ubuntu) atau gst-libav (Arch/Fedora).",
+        "Install gstreamer1.0-libav (Debian/Ubuntu) or gst-libav (Arch/Fedora).",
+    );
+    let mut check = Check::new("gstreamer-h264", lang.pick("Pemutar video (GStreamer H.264)", "Video player (GStreamer H.264)"), false);
     let Some(inspect) = env_path::which("gst-inspect-1.0") else {
         check.status = CheckStatus::Warning;
-        check.detail = "gst-inspect-1.0 tidak ditemukan; tidak bisa memastikan dekoder H.264.".into();
-        check.hint = Some("Pasang gstreamer1.0-libav (Debian/Ubuntu) atau gst-libav (Arch/Fedora).".into());
+        check.detail = lang
+            .pick(
+                "gst-inspect-1.0 tidak ditemukan; tidak bisa memastikan dekoder H.264.",
+                "gst-inspect-1.0 not found, so the H.264 decoder cannot be confirmed.",
+            )
+            .into();
+        check.hint = Some(gst_hint.into());
         return Some(check);
     };
     for element in ["avdec_h264", "openh264dec", "vah264dec", "vaapih264dec", "nvh264dec"] {
         if let Some((true, _, _)) = capture(&inspect, &["--exists", element], PROBE_TIMEOUT).await {
             check.status = CheckStatus::Ok;
-            check.detail = format!("Dekoder {element} tersedia.");
+            check.detail = match lang {
+                Lang::Id => format!("Dekoder {element} tersedia."),
+                Lang::En => format!("Decoder {element} is available."),
+            };
             return Some(check);
         }
     }
-    check.detail = "Tidak ada dekoder H.264: pratinjau klip bisa tampil hitam.".into();
-    check.hint = Some("Pasang gstreamer1.0-libav (Debian/Ubuntu) atau gst-libav (Arch/Fedora).".into());
+    check.detail = lang
+        .pick(
+            "Tidak ada dekoder H.264: pratinjau klip bisa tampil hitam.",
+            "No H.264 decoder: clip previews may play black.",
+        )
+        .into();
+    check.hint = Some(gst_hint.into());
     Some(check)
 }
 
-fn check_js_runtime() -> Check {
-    let mut check = Check::new("js-runtime", "Runtime JS untuk yt-dlp", false);
+fn check_js_runtime(lang: Lang) -> Check {
+    let mut check = Check::new("js-runtime", lang.pick("Runtime JS untuk yt-dlp", "JS runtime for yt-dlp"), false);
     let found: Vec<&str> = ["deno", "node", "bun"].into_iter().filter(|n| env_path::which(n).is_some()).collect();
     if found.is_empty() {
         check.status = CheckStatus::Warning;
-        check.detail = "Tidak ada deno/node/bun: sebagian video YouTube bisa gagal diunduh.".into();
-        check.hint = Some("Pasang Deno atau Node.js.".into());
+        check.detail = lang
+            .pick(
+                "Tidak ada deno/node/bun: sebagian video YouTube bisa gagal diunduh.",
+                "No deno, node or bun: some YouTube videos may fail to download.",
+            )
+            .into();
+        check.hint = Some(lang.pick("Pasang Deno atau Node.js.", "Install Deno or Node.js.").into());
     } else {
         check.status = CheckStatus::Ok;
         check.detail = found.join(", ");
@@ -291,33 +374,49 @@ fn disk_info(dir: &Path) -> Option<DiskInfo> {
     Some(DiskInfo { total_gb: (total * 100.0).round() / 100.0, free_gb: (free * 100.0).round() / 100.0, status })
 }
 
-fn install_hint(tool: &str) -> String {
+fn install_hint(tool: &str, lang: Lang) -> String {
     let os = os_name();
     match (tool, os) {
         ("ffmpeg" | "ffprobe", "macos") => "brew install ffmpeg".into(),
         ("ffmpeg" | "ffprobe", "windows") => "winget install Gyan.FFmpeg".into(),
-        ("ffmpeg" | "ffprobe", _) => "Pasang paket ffmpeg dari package manager distro.".into(),
+        ("ffmpeg" | "ffprobe", _) => lang
+            .pick("Pasang paket ffmpeg dari package manager distro.", "Install the ffmpeg package from your distro's package manager.")
+            .into(),
         ("yt-dlp", "macos") => "brew install yt-dlp".into(),
         ("yt-dlp", "windows") => "winget install yt-dlp.yt-dlp".into(),
-        ("yt-dlp", _) => "Pasang paket yt-dlp atau unduh dari github.com/yt-dlp/yt-dlp.".into(),
+        ("yt-dlp", _) => lang
+            .pick(
+                "Pasang paket yt-dlp atau unduh dari github.com/yt-dlp/yt-dlp.",
+                "Install the yt-dlp package or download it from github.com/yt-dlp/yt-dlp.",
+            )
+            .into(),
         ("whisper-cli", "macos") => "brew install whisper-cpp".into(),
-        ("whisper-cli", _) => "Bangun whisper.cpp (github.com/ggml-org/whisper.cpp) dan taruh whisper-cli di PATH.".into(),
-        _ => format!("Pasang {tool}."),
+        ("whisper-cli", _) => lang
+            .pick(
+                "Bangun whisper.cpp (github.com/ggml-org/whisper.cpp) dan taruh whisper-cli di PATH.",
+                "Build whisper.cpp (github.com/ggml-org/whisper.cpp) and put whisper-cli on your PATH.",
+            )
+            .into(),
+        _ => match lang {
+            Lang::Id => format!("Pasang {tool}."),
+            Lang::En => format!("Install {tool}."),
+        },
     }
 }
 
 /// Probe everything (a few seconds), cache the capabilities on the state, return the report.
-pub async fn run(state: &AppState) -> DoctorReport {
+pub async fn run(state: &AppState, lang: Lang) -> DoctorReport {
     let settings = state.settings().unwrap_or_default();
+    let ytdlp_label = lang.pick("yt-dlp (unduh dari link)", "yt-dlp (download from a link)");
     let ((ffmpeg, has_ffmpeg, has_subs), ffprobe, ytdlp, (whisper, model), (facetrack, face_ok), gst) = tokio::join!(
-        check_ffmpeg(state),
-        check_simple(state, Tool::Ffprobe, "ffprobe", "FFprobe", true, &["-hide_banner", "-version"]),
-        check_simple(state, Tool::YtDlp, "yt-dlp", "yt-dlp (unduh dari link)", false, &["--version"]),
-        check_whisper(state, &settings.whisper_model),
-        check_facetrack(state),
-        check_gstreamer(),
+        check_ffmpeg(state, lang),
+        check_simple(state, Tool::Ffprobe, "ffprobe", "FFprobe", true, &["-hide_banner", "-version"], lang),
+        check_simple(state, Tool::YtDlp, "yt-dlp", ytdlp_label, false, &["--version"], lang),
+        check_whisper(state, &settings.whisper_model, lang),
+        check_facetrack(state, lang),
+        check_gstreamer(lang),
     );
-    let mut checks = vec![ffmpeg, ffprobe, ytdlp, check_js_runtime(), whisper, model, facetrack];
+    let mut checks = vec![ffmpeg, ffprobe, ytdlp, check_js_runtime(lang), whisper, model, facetrack];
     checks.extend(gst);
     let capabilities = Capabilities { face_tracking: face_ok, subtitles_supported: has_subs, ffmpeg: has_ffmpeg };
     state.set_capabilities(capabilities.clone());
@@ -338,7 +437,8 @@ pub async fn capabilities(state: &AppState) -> Capabilities {
     if let Some(caps) = state.cached_capabilities() {
         return caps;
     }
-    let ((_, has_ffmpeg, has_subs), (_, face_ok)) = tokio::join!(check_ffmpeg(state), check_facetrack(state));
+    let ((_, has_ffmpeg, has_subs), (_, face_ok)) =
+        tokio::join!(check_ffmpeg(state, Lang::Id), check_facetrack(state, Lang::Id));
     let caps = Capabilities { face_tracking: face_ok, subtitles_supported: has_subs, ffmpeg: has_ffmpeg };
     state.set_capabilities(caps.clone());
     caps
@@ -357,5 +457,26 @@ mod tests {
         let encoders = " V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC";
         assert!(ffmpeg_lists(encoders, "libx264"));
         assert!(!ffmpeg_lists(encoders, "libx265"));
+    }
+
+    #[test]
+    fn report_language_follows_the_ui() {
+        assert_eq!(Lang::parse(Some("en")), Lang::En);
+        assert_eq!(Lang::parse(Some("en_US.UTF-8")), Lang::En);
+        assert_eq!(Lang::parse(Some("id")), Lang::Id);
+        assert_eq!(Lang::parse(Some("id_ID.UTF-8")), Lang::Id);
+        assert_eq!(Lang::parse(None), Lang::Id);
+        assert_eq!(install_hint("something", Lang::En), "Install something.");
+    }
+
+    #[tokio::test]
+    async fn english_report_has_no_indonesian_text() {
+        let state = crate::state::testing::test_state();
+        let report = run(&state, Lang::En).await;
+        let indonesian = ["Tidak", "Pasang", "Siap", "Ditemukan", "belum", "dekoder", "unduh", "Pelacak", "Pemutar"];
+        for check in &report.checks {
+            let text = format!("{} {} {}", check.label, check.detail, check.hint.as_deref().unwrap_or(""));
+            assert!(!indonesian.iter().any(|w| text.contains(w)), "{}: {text}", check.id);
+        }
     }
 }

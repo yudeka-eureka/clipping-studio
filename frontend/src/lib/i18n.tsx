@@ -281,6 +281,9 @@ export interface Translations {
     unverified: string;
     unverifiedHint: string;
     version: string;
+    agentHintInstall: string;
+    agentHintLogin: string;
+    agentHintGui: string;
     mcpTitle: string;
     mcpDesc: string;
     connect: string;
@@ -290,6 +293,15 @@ export interface Translations {
     connectedToast: string;
     disconnectedToast: string;
     mcpManual: string;
+    mcpManualHint: string;
+    mcpCopy: string;
+    mcpCopied: string;
+    mcpUpdate: string;
+    mcpStale: string;
+    mcpLastUsed: string;
+    mcpNotUsed: string;
+    mcpClientsTitle: string;
+    updatedToast: string;
     mcpAgentOption: string;
     doctorTitle: string;
     doctorDesc: string;
@@ -308,8 +320,6 @@ export interface Translations {
     secretFile: string;
     accountTitle: string;
     accountDesc: string;
-    vpsUrl: string;
-    vpsUrlHint: string;
     signedInAs: string;
     notSignedIn: string;
     processingTitle: string;
@@ -317,6 +327,7 @@ export interface Translations {
     analysisVideo: string;
     analysisKeyframes: string;
     whisperModel: string;
+    whisperModelLabels: Record<string, string>;
     whisperLanguage: string;
     subtitleLanguage: string;
     subtitleLanguageSame: string;
@@ -1077,6 +1088,11 @@ const translations: Record<Locale, Translations> = {
       unverifiedHint:
         "Dukungan agen ini dibuat dari dokumentasinya dan belum diuji dengan instalasi nyata.",
       version: "Versi {v}",
+      agentHintInstall: "Pasang {agent}, lalu jalankan {cmd} sekali di terminal untuk masuk.",
+      agentHintLogin:
+        "{agent} sudah terpasang, tapi belum masuk. Jalankan {cmd} di terminal, lalu masuk.",
+      agentHintGui:
+        "Aplikasi {app} terdeteksi. Klik Hubungkan di bagian MCP, lalu mulai analisis dari aplikasi itu.",
       mcpTitle: "Aplikasi AI via MCP",
       mcpDesc:
         "Untuk Claude Desktop, Antigravity, atau Codex Desktop: hubungkan sekali, lalu minta aplikasi itu menganalisis proyek yang menunggu.",
@@ -1087,6 +1103,17 @@ const translations: Record<Locale, Translations> = {
       connectedToast: "{app} terhubung. Buka ulang {app} agar perubahannya terbaca.",
       disconnectedToast: "{app} sudah diputus dari Clipping Studio.",
       mcpManual: "Isi manual untuk aplikasi lain",
+      mcpManualHint:
+        "Perintah ini untuk aplikasi AI lain yang mendukung MCP lewat stdio. ~ adalah folder rumah Anda.",
+      mcpCopy: "Salin",
+      mcpCopied: "Perintah disalin.",
+      mcpUpdate: "Perbarui",
+      mcpStale:
+        "Terhubung ke salinan lain Clipping Studio. Klik Perbarui agar {app} memakai aplikasi ini.",
+      mcpLastUsed: "Terhubung · terakhir dipakai {time}",
+      mcpNotUsed: "Terhubung · belum dipakai",
+      mcpClientsTitle: "Aplikasi yang pernah tersambung",
+      updatedToast: "{app} diperbarui. Buka ulang {app} agar perubahannya terbaca.",
       mcpAgentOption: "Aplikasi AI (via MCP)",
       doctorTitle: "Pemeriksaan Sistem",
       doctorDesc: "Program pendukung yang dibutuhkan untuk mengolah video di komputer ini.",
@@ -1106,8 +1133,6 @@ const translations: Record<Locale, Translations> = {
       accountTitle: "Akun",
       accountDesc:
         "Anda bisa melihat-lihat tanpa masuk. Membuat, memproses ulang, dan memposting klip perlu masuk.",
-      vpsUrl: "Alamat server akun",
-      vpsUrlHint: "Biasanya sudah terisi. Ubah hanya jika tim Anda memakai server sendiri.",
       signedInAs: "Masuk sebagai {name}",
       notSignedIn: "Belum masuk",
       processingTitle: "Pemrosesan",
@@ -1115,6 +1140,11 @@ const translations: Record<Locale, Translations> = {
       analysisVideo: "Video + transkrip (lebih akurat untuk agen yang bisa menonton video)",
       analysisKeyframes: "Transkrip + gambar diam (lebih cepat dan hemat)",
       whisperModel: "Model transkripsi",
+      whisperModelLabels: {
+        small: "Cepat, akurasi cukup (~490 MB)",
+        medium: "Seimbang (~1,5 GB)",
+        "large-v3-turbo": "Paling akurat, lebih lambat (~1,6 GB)",
+      },
       whisperLanguage: "Bahasa video",
       subtitleLanguage: "Bahasa subtitle",
       subtitleLanguageSame: "Sama dengan bahasa video",
@@ -1945,6 +1975,11 @@ const translations: Record<Locale, Translations> = {
       unverifiedHint:
         "Support for this agent follows its documentation and has not been tested with a real install.",
       version: "Version {v}",
+      agentHintInstall: "Install {agent}, then run {cmd} once in a terminal to sign in.",
+      agentHintLogin:
+        "{agent} is installed but not signed in. Run {cmd} in a terminal and sign in.",
+      agentHintGui:
+        "{app} is installed. Click Connect in the MCP section, then start the analysis from that app.",
       mcpTitle: "AI Apps via MCP",
       mcpDesc:
         "For Claude Desktop, Antigravity, or Codex Desktop: connect once, then ask that app to analyze the waiting project.",
@@ -1955,6 +1990,17 @@ const translations: Record<Locale, Translations> = {
       connectedToast: "{app} connected. Restart {app} so it picks up the change.",
       disconnectedToast: "{app} is disconnected from Clipping Studio.",
       mcpManual: "Manual setup for other apps",
+      mcpManualHint:
+        "This command is for other AI apps that support MCP over stdio. ~ is your home folder.",
+      mcpCopy: "Copy",
+      mcpCopied: "Command copied.",
+      mcpUpdate: "Update",
+      mcpStale:
+        "Connected to another copy of Clipping Studio. Click Update so {app} uses this one.",
+      mcpLastUsed: "Connected · last used {time}",
+      mcpNotUsed: "Connected · not used yet",
+      mcpClientsTitle: "Apps that connected",
+      updatedToast: "{app} updated. Restart {app} so it picks up the change.",
       mcpAgentOption: "AI app (via MCP)",
       doctorTitle: "System Check",
       doctorDesc: "Helper programs this computer needs to process video.",
@@ -1974,8 +2020,6 @@ const translations: Record<Locale, Translations> = {
       accountTitle: "Account",
       accountDesc:
         "You can look around without signing in. Creating, reprocessing, and posting clips need an account.",
-      vpsUrl: "Account server address",
-      vpsUrlHint: "Usually filled in already. Change it only if your team runs its own server.",
       signedInAs: "Signed in as {name}",
       notSignedIn: "Not signed in",
       processingTitle: "Processing",
@@ -1983,6 +2027,11 @@ const translations: Record<Locale, Translations> = {
       analysisVideo: "Video + transcript (more accurate for agents that can watch video)",
       analysisKeyframes: "Transcript + still frames (faster, uses less quota)",
       whisperModel: "Transcription model",
+      whisperModelLabels: {
+        small: "Fast, decent accuracy (~490 MB)",
+        medium: "Balanced (~1.5 GB)",
+        "large-v3-turbo": "Most accurate, slower (~1.6 GB)",
+      },
       whisperLanguage: "Video language",
       subtitleLanguage: "Subtitle language",
       subtitleLanguageSame: "Same as the video",
