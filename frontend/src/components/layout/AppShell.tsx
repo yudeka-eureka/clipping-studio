@@ -1,5 +1,5 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,9 +12,10 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
+import { isActiveProject } from "@/lib/projects";
+import { isTauri } from "@/lib/runtime";
 
-const LOGO_URL =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuB_4ixaIKCMdQQcA2JHfhW95G58sBrYen__FvQrmBWsrb3DXEHGqUaSkn-KiqEATpNdil_gIGY8PNtPNV6ifKesRUWDHagysr3e7jJxymcugqP8jbEGH4XiWgHoRjJ2NXo7zOsCUxH8rkj_QT5am9TNX3lJDITMqwnmL7XcmVwB-p_nbLPSeQjilw09upVkMZdVSQrxWN3TuzHx0jNTABeVByj6SM3vBs1FyUFN6OsJ";
+const LOGO_URL = "/logo.svg?v=3";
 export const PROFILE_URL =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuDbF9oYmtvNImP3MhYMJS1zUvoiGJGUh6kzqHC0bqyafAkh3aKb6Gq9GSOP_Av-sZ2EkOVmvdNaM_zHrhAHgPVzFyFUy9RQ-8cw6h_kRTsHObkZQ8P9OpLRhEWvEyhldNxIHxpK0Fv0aWQyemvph8nUyjuwEStD9K3O1zNT0pQ5uK9a6DlAiNwwTyk9RZ8EWRYpEn38adCHB40IDUUXxkB3569-WeVMwZit2EqAiD9D";
 
@@ -28,16 +29,22 @@ function NavItem({
   icon,
   label,
   dot,
+  exact,
+  onNavigate,
 }: {
   to: "/app" | "/app/clips" | "/app/settings";
   icon: string;
   label: string;
   dot?: boolean;
+  /** Active only on `to` itself, not on the pages below it. */
+  exact?: boolean;
+  onNavigate?: () => void;
 }) {
   return (
     <Link
       to={to}
-      activeOptions={{ exact: to === "/app" }}
+      activeOptions={{ exact: to === "/app" || !!exact }}
+      onClick={onNavigate}
       className={navBase}
       activeProps={{ className: navActive, "aria-current": "page" }}
       inactiveProps={{ className: navInactive }}
@@ -55,40 +62,72 @@ function NavItem({
   );
 }
 
-function Sidebar() {
+function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
   const { user, logout, openAuthModal } = useAuth();
   const { jobs, setActiveJobId } = useJobs();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const displayName = user?.display_name || user?.username || "Guest User";
   const userAvatar = user?.avatar_url || PROFILE_URL;
   const recentJobs = jobs.slice(0, 6);
+  // On a project page, the project's own entry in Recents is the highlighted one; Projects stays
+  // highlighted only when that project is not listed there.
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const openProject = projectIdFromPath(pathname);
+  const projectListed = !!openProject && recentJobs.some((j) => j.id === openProject);
 
   const handleLogout = async () => {
+    onClose();
     await logout();
-    navigate({ to: "/" });
+    // The desktop app has no landing page; stay in the (browse-first) workspace.
+    navigate({ to: isTauri() ? "/app/clips" : "/" });
   };
 
   return (
     <aside
+      id="studio-sidebar"
       aria-label="Studio sidebar"
-      className="fixed left-0 top-0 h-dvh w-(--studio-sidebar-width) bg-surface-container-low border-r border-outline-variant/40 z-50 flex flex-col px-3 py-space-md"
+      className={`fixed left-0 top-0 h-dvh w-64 max-w-[82vw] lg:w-(--studio-sidebar-width) bg-surface-container-low border-r border-outline-variant/40 z-50 flex flex-col px-3 py-space-md transition-transform duration-200 ease-out ${
+        mobileOpen
+          ? "translate-x-0 visible shadow-2xl"
+          : "-translate-x-full invisible lg:visible lg:translate-x-0"
+      }`}
     >
-      <Link to="/app" className="flex items-center gap-2 px-2 pb-space-lg shrink-0">
-        <img alt="Clipping Studio Logo" className="h-8 w-8 object-contain" src={LOGO_URL} />
-        <span className="text-title-sm font-semibold text-primary">
-          Clipping <span className="hidden sm:inline">Studio</span>
-        </span>
-      </Link>
+      <div className="flex items-center justify-between gap-2 pb-space-lg shrink-0">
+        {/* Exact: otherwise every /app page would announce the logo as the current page. */}
+        <Link
+          to="/app"
+          activeOptions={{ exact: true }}
+          onClick={onClose}
+          className="flex items-center gap-2 px-2 min-w-0"
+        >
+          <img
+            alt="Clipping Studio Logo"
+            className="h-8 w-8 shrink-0 object-contain"
+            src={LOGO_URL}
+          />
+          <span className="text-title-sm font-semibold text-primary truncate">Clipping Studio</span>
+        </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.sidebar.closeMenu}
+          className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0"
+        >
+          <span className="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
       <nav aria-label="Studio navigation" className="flex flex-col gap-2 shrink-0">
-        <NavItem to="/app" icon="movie_creation" label={t.sidebar.studio} />
         <NavItem
           to="/app/clips"
           icon="video_library"
-          label={t.sidebar.clips}
-          dot={jobs.some((j) => j.status === "rendering" || j.status === "queued")}
+          label={t.sidebar.projects}
+          dot={jobs.some(isActiveProject)}
+          exact={projectListed}
+          onNavigate={onClose}
         />
+        <NavItem to="/app" icon="movie_creation" label={t.sidebar.newClip} onNavigate={onClose} />
       </nav>
       <section
         aria-label="Projects by video source"
@@ -122,10 +161,20 @@ function Sidebar() {
                   asChild
                   variant="ghost"
                   className="w-full h-auto justify-start gap-2 px-2 py-2 whitespace-normal text-left hover:bg-surface-container-high hover:text-on-surface"
-                  onClick={() => setActiveJobId(job.id)}
+                  onClick={() => {
+                    setActiveJobId(job.id);
+                    onClose();
+                  }}
                 >
-                  <Link to="/app/clips">
-                    <span className="hidden sm:block material-symbols-outlined text-primary text-[20px] shrink-0">
+                  <Link
+                    to="/app/clips/$id"
+                    params={{ id: job.id }}
+                    activeProps={{
+                      className: "bg-primary-fixed/60 text-on-primary-fixed",
+                      "aria-current": "page",
+                    }}
+                  >
+                    <span className="material-symbols-outlined text-primary text-[20px] shrink-0">
                       smart_display
                     </span>
                     <span className="min-w-0 flex-1">
@@ -136,7 +185,7 @@ function Sidebar() {
                         {subtitle}
                       </span>
                     </span>
-                    <span className="hidden sm:block material-symbols-outlined text-[16px] shrink-0 text-on-surface-variant">
+                    <span className="material-symbols-outlined text-[16px] shrink-0 text-on-surface-variant">
                       chevron_right
                     </span>
                   </Link>
@@ -147,12 +196,27 @@ function Sidebar() {
         </div>
       </section>
       <div className="shrink-0 pt-space-md border-t border-outline-variant/40">
-        <div className="flex items-center justify-between gap-1 px-2 py-2 mb-3 rounded-md bg-secondary-container text-on-secondary-container">
-          <span className="text-label-md font-semibold">
-            {user ? `@${user.username}` : "Clipping"}
-          </span>
-          <span className="text-label-sm">{user ? t.common.active : t.common.guest}</span>
-        </div>
+        {user ? (
+          <div className="flex items-center justify-between gap-1 px-2 py-2 mb-3 rounded-md bg-secondary-container text-on-secondary-container">
+            <span className="text-label-md font-semibold truncate">@{user.username}</span>
+            <span className="text-label-sm shrink-0">{t.common.active}</span>
+          </div>
+        ) : (
+          <div className="mb-3 rounded-md bg-secondary-container px-2.5 py-2 text-on-secondary-container">
+            <p className="text-label-md font-semibold">{t.sidebar.guestTitle}</p>
+            <p className="mt-0.5 text-label-sm">{t.sidebar.guestDesc}</p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openAuthModal("signin");
+              }}
+              className="mt-2 w-full rounded-full bg-primary px-3 py-1.5 text-label-md font-medium text-on-primary hover:bg-primary/90 cursor-pointer"
+            >
+              {t.sidebar.signIn}
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -166,7 +230,7 @@ function Sidebar() {
                   className="w-8 h-8 shrink-0 rounded-full object-cover"
                   src={userAvatar}
                 />
-                <span className="hidden sm:block truncate text-label-md">{displayName}</span>
+                <span className="truncate text-label-md">{displayName}</span>
                 <span className="material-symbols-outlined text-[16px]">expand_less</span>
               </Button>
             </DropdownMenuTrigger>
@@ -183,7 +247,7 @@ function Sidebar() {
               {user ? (
                 <>
                   <DropdownMenuItem asChild>
-                    <Link to="/app/settings">
+                    <Link to="/app/settings" onClick={onClose}>
                       <span className="material-symbols-outlined text-[18px]">settings</span>
                       {t.sidebar.settings}
                     </Link>
@@ -196,7 +260,10 @@ function Sidebar() {
                 </>
               ) : (
                 <DropdownMenuItem
-                  onClick={() => openAuthModal("signin")}
+                  onClick={() => {
+                    onClose();
+                    openAuthModal("signin");
+                  }}
                   className="cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">login</span>
@@ -211,7 +278,12 @@ function Sidebar() {
             size="icon"
             className="shrink-0 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
           >
-            <Link to="/app/settings" aria-label={t.sidebar.settings} title={t.sidebar.settings}>
+            <Link
+              to="/app/settings"
+              onClick={onClose}
+              aria-label={t.sidebar.settings}
+              title={t.sidebar.settings}
+            >
               <span className="material-symbols-outlined text-[22px]">settings</span>
             </Link>
           </Button>
@@ -221,23 +293,101 @@ function Sidebar() {
   );
 }
 
-function Header() {
+/** The project id on `/app/clips/<id>`, else `null`. */
+function projectIdFromPath(pathname: string): string | null {
+  const id = /^\/app\/clips\/([^/]+)\/?$/.exec(pathname)?.[1];
+  return id ? decodeURIComponent(id) : null;
+}
+
+/** Where the user is: Projects, Projects / <name>, New Project, or Settings. */
+function Breadcrumb() {
+  const { t } = useI18n();
+  const { jobs } = useJobs();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const projectId = projectIdFromPath(pathname);
+
+  if (projectId) {
+    const job = jobs.find((j) => j.id === projectId);
+    return (
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+        <Link
+          to="/app/clips"
+          activeOptions={{ exact: true }}
+          aria-label={t.header.back}
+          title={t.header.back}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+        >
+          <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+        </Link>
+        <Link
+          to="/app/clips"
+          activeOptions={{ exact: true }}
+          className="hidden shrink-0 font-title-sm text-title-sm font-medium text-on-surface-variant hover:text-on-surface sm:inline"
+        >
+          {t.header.projects}
+        </Link>
+        <span className="hidden text-outline sm:inline" aria-hidden="true">
+          /
+        </span>
+        <span
+          aria-current="page"
+          className="truncate font-title-sm text-title-sm font-medium text-on-surface"
+        >
+          {job?.name || t.sidebar.untitledVideo}
+        </span>
+      </nav>
+    );
+  }
+
+  const label = pathname.startsWith("/app/settings")
+    ? t.header.settings
+    : pathname.startsWith("/app/clips")
+      ? t.header.projects
+      : t.header.newProject;
+  return (
+    <span className="truncate font-title-sm text-title-sm font-medium text-on-surface">
+      {label}
+    </span>
+  );
+}
+
+function Header({
+  mobileMenuOpen,
+  onOpenMobileMenu,
+}: {
+  mobileMenuOpen: boolean;
+  onOpenMobileMenu: () => void;
+}) {
   const { t, locale, toggleLocale } = useI18n();
+  const { user, openAuthModal } = useAuth();
 
   return (
-    <header className="fixed top-0 left-(--studio-sidebar-width) right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-      <div className="w-full h-full px-space-md flex items-center justify-between gap-2">
-        <div className="flex items-center gap-space-xs">
-          <span className="material-symbols-outlined text-outline text-[20px]">auto_awesome</span>
-          <span className="font-title-sm text-title-sm text-on-surface font-medium">
-            {t.header.studio}
-          </span>
-          <span className="text-outline text-body-sm font-body-sm">/</span>
-          <span className="hidden xl:inline font-body-sm text-body-sm text-on-surface-variant font-normal">
-            {t.header.pipelineSubtitle}
-          </span>
+    <header className="fixed top-0 left-0 lg:left-(--studio-sidebar-width) right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+      <div className="w-full h-full px-3 sm:px-space-md flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-space-xs min-w-0">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label={t.sidebar.openMenu}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="studio-sidebar"
+            className="lg:hidden w-11 h-11 -ml-1.5 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors shrink-0"
+          >
+            <span className="material-symbols-outlined text-[24px]">menu</span>
+          </button>
+          <Breadcrumb />
         </div>
-        <div className="flex items-center gap-space-sm">
+        <div className="flex items-center gap-1.5 sm:gap-space-sm shrink-0">
+          {!user && (
+            <button
+              type="button"
+              onClick={() => openAuthModal("signin")}
+              className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-label-md font-medium text-on-primary shadow-xs hover:bg-primary/90 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">login</span>
+              <span>{t.header.signIn}</span>
+            </button>
+          )}
           <Link
             to="/app/settings"
             className="hidden md:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md transition-colors"
@@ -286,11 +436,34 @@ function Header() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="bg-surface font-body-md text-on-surface antialiased min-h-screen">
-      <Sidebar />
-      <div className="pl-(--studio-sidebar-width) min-h-screen flex flex-col">
-        <Header />
+      {mobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-45 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+      <Sidebar mobileOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
+      <div className="lg:pl-(--studio-sidebar-width) min-h-screen flex flex-col">
+        <Header
+          mobileMenuOpen={mobileMenuOpen}
+          onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
+        />
         <main className="w-full pt-16 bg-surface flex-1">{children}</main>
       </div>
     </div>

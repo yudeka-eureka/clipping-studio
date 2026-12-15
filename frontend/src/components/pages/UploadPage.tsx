@@ -1,14 +1,20 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
 import { Dropdown } from "@/components/studio/Dropdown";
 import { Toggle } from "@/components/studio/Toggle";
 import { Slider } from "@/components/ui/slider";
-import { apiConfig } from "@/lib/api";
+import { ApiError, apiConfig } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { fileNameFromPath, isVideoPath, onDesktopFileDrop, pickVideoPath } from "@/lib/desktop";
+import { MCP_AGENT, desktopApi, usableAgents, type AgentScan } from "@/lib/desktop-api";
 import { useJobs } from "@/lib/jobs-context";
 import { useI18n } from "@/lib/i18n";
-import { keyProviderFor, loadSelectedAiConfig, saveSelectedAiConfig, type HookProviderId } from "@/lib/settings";
+import { saveLastPreset, takePendingSource } from "@/lib/projects";
+import { languageLabel } from "@/lib/languages";
+import { isTauri } from "@/lib/runtime";
+import { buildSelectedAiHeaders, loadSelectedAiConfig, saveSelectedAiConfig } from "@/lib/settings";
 
 type CaptionStyleId = "hormozi" | "clean" | "cyber" | "karaoke";
 
@@ -27,15 +33,50 @@ const STRATEGIES = [
 ] as const;
 
 const TAB_ON =
-  "px-4 py-1.5 rounded-full bg-surface text-primary font-label-md text-label-md font-medium shadow-xs transition-all flex items-center gap-1.5 cursor-pointer";
+  "px-3 sm:px-4 py-1.5 rounded-full bg-surface text-primary font-label-md text-label-md font-medium shadow-xs transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
 const TAB_OFF =
-  "px-4 py-1.5 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-all flex items-center gap-1.5 cursor-pointer";
+  "px-3 sm:px-4 py-1.5 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer";
 
 type ProcessState = "idle" | "running" | "done";
+
+/** Desktop: language codes the core accepts, with its English labels as a naming fallback. */
+type LanguageChoices = { spoken: string[]; subtitle: string[]; labels: Record<string, string> };
+
+/** Radix Select items cannot have an empty value, so "same as the video" gets its own. */
+const SAME_LANGUAGE = "same";
 
 const MIN_CLIPS = 1;
 const MAX_CLIPS = 30;
 const MAX_INSTRUCTIONS = 500;
+const DEFAULT_JOB_COOLDOWN_SECONDS = 15;
+const JOB_COOLDOWN_STORAGE_KEY = "clipping_job_cooldown_until";
+
+function getStoredCooldownRemaining(): number {
+  if (typeof window === "undefined" || !window.localStorage) return 0;
+  try {
+    const raw = window.localStorage.getItem(JOB_COOLDOWN_STORAGE_KEY);
+    if (!raw) return 0;
+    const until = Number(raw);
+    if (!Number.isFinite(until)) return 0;
+    const rem = Math.ceil((until - Date.now()) / 1000);
+    if (rem <= 0) {
+      window.localStorage.removeItem(JOB_COOLDOWN_STORAGE_KEY);
+      return 0;
+    }
+    return rem;
+  } catch {
+    return 0;
+  }
+}
+
+function storeCooldownSeconds(seconds: number): void {
+  if (typeof window === "undefined" || !window.localStorage || seconds <= 0) return;
+  try {
+    window.localStorage.setItem(JOB_COOLDOWN_STORAGE_KEY, String(Date.now() + seconds * 1000));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 const DURATION_STEPS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120];
 const VIRALITY_STEPS = [50, 60, 70, 80, 85, 90, 95];
@@ -44,8 +85,7 @@ function getDurationIndex(sec: number) {
   const idx = DURATION_STEPS.indexOf(sec);
   if (idx !== -1) return idx;
   return DURATION_STEPS.reduce(
-    (prev, curr, i) =>
-      Math.abs(curr - sec) < Math.abs(DURATION_STEPS[prev] - sec) ? i : prev,
+    (prev, curr, i) => (Math.abs(curr - sec) < Math.abs(DURATION_STEPS[prev] - sec) ? i : prev),
     0,
   );
 }
@@ -54,8 +94,7 @@ function getViralityIndex(pct: number) {
   const idx = VIRALITY_STEPS.indexOf(pct);
   if (idx !== -1) return idx;
   return VIRALITY_STEPS.reduce(
-    (prev, curr, i) =>
-      Math.abs(curr - pct) < Math.abs(VIRALITY_STEPS[prev] - pct) ? i : prev,
+    (prev, curr, i) => (Math.abs(curr - pct) < Math.abs(VIRALITY_STEPS[prev] - pct) ? i : prev),
     0,
   );
 }
@@ -106,11 +145,26 @@ function getClosestAspect(width: number, height: number): string {
 export function UploadPage() {
   const navigate = useNavigate();
   const { createJob, setActiveJobId } = useJobs();
-  const { t } = useI18n();
+  const { requireAuth } = useAuth();
+  const { t, locale } = useI18n();
+  const desktop = isTauri();
   const fileInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<"file" | "url">("file");
   const [file, setFile] = useState<File | null>(null);
+  /** Desktop: the picked video is referenced by path, never read into the webview. */
+  const [localPath, setLocalPath] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState("");
+  // `null` until the config arrives; `false` greys out options this machine cannot run.
+  const [faceTrackingAvailable, setFaceTrackingAvailable] = useState<boolean | null>(null);
+  const [subtitlesSupported, setSubtitlesSupported] = useState(true);
+  // Desktop: installed agent that picks the clips ("" = the default from Settings).
+  const [agentScan, setAgentScan] = useState<AgentScan | null>(null);
+  const [agentChoice, setAgentChoice] = useState("");
+  // Desktop: languages for this project, starting from the Settings defaults.
+  const [languages, setLanguages] = useState<LanguageChoices | null>(null);
+  const [spokenLanguage, setSpokenLanguage] = useState("auto");
+  /** "" = subtitles in the spoken language. */
+  const [subtitleLanguage, setSubtitleLanguage] = useState("");
   const [dragging, setDragging] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [viralityThreshold, setViralityThreshold] = useState(80);
@@ -129,6 +183,9 @@ export function UploadPage() {
   const [layoutMode, setLayoutMode] = useState<"face" | "crop">("face");
   const [strategy, setStrategy] = useState<(typeof STRATEGIES)[number]["id"]>("viral");
   const [processState, setProcessState] = useState<ProcessState>("idle");
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [cooldownDuration, setCooldownDuration] = useState(DEFAULT_JOB_COOLDOWN_SECONDS);
+  const [cooldownLeft, setCooldownLeft] = useState<number>(() => getStoredCooldownRemaining());
   const [targetClips, setTargetClips] = useState(5);
   const [instructions, setInstructions] = useState("");
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>("hormozi");
@@ -157,53 +214,174 @@ export function UploadPage() {
     return loadSelectedAiConfig() ?? { provider: "gemini", model: "gemini-3.8-flash" };
   });
 
+  // Source + instructions handed over from the gallery's quick-create box.
+  useEffect(() => {
+    const pending = takePendingSource();
+    if (!pending) return;
+    if (pending.file) {
+      setFile(pending.file);
+      setSource("file");
+    } else if (pending.path) {
+      setLocalPath(pending.path);
+      setSource("file");
+    } else if (pending.url) {
+      setUrlInput(pending.url);
+      setSource("url");
+    }
+    if (pending.instructions) setInstructions(pending.instructions.slice(0, MAX_INSTRUCTIONS));
+  }, []);
+
+  // Desktop: OS drag-and-drop arrives as a window event with file paths.
+  useEffect(() => {
+    if (!desktop) return;
+    let unsubscribe: (() => void) | undefined;
+    let disposed = false;
+    onDesktopFileDrop({
+      onHover: setDragging,
+      onDrop: (paths) => {
+        const picked = paths.find(isVideoPath) ?? paths[0];
+        if (!picked) return;
+        setSource("file");
+        if (isVideoPath(picked)) {
+          setLocalPath(picked);
+          setSourceError(null);
+        } else {
+          setSourceError(
+            t.upload.toastUnsupportedExt.replace("{ext}", picked.split(".").pop() || "?"),
+          );
+        }
+      },
+    })
+      .then((un) => {
+        if (disposed) un();
+        else unsubscribe = un;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [desktop, t]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let mounted = true;
+    Promise.all([desktopApi.listAgents(false), desktopApi.getSettings()])
+      .then(([scan, settings]) => {
+        if (!mounted) return;
+        setAgentScan(scan);
+        setAgentChoice(settings.default_agent ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [desktop]);
+
+  const chooseLocalFile = async () => {
+    if (!desktop) {
+      fileInput.current?.click();
+      return;
+    }
+    const picked = await pickVideoPath(t.upload.browseFiles).catch(() => null);
+    if (picked) {
+      setLocalPath(picked);
+      setSourceError(null);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
     apiConfig
       .get()
       .then((cfg) => {
         if (!mounted) return;
+        if (cfg.face_tracking === false) {
+          setFaceTrackingAvailable(false);
+          setLayoutMode("crop");
+        } else {
+          setFaceTrackingAvailable(true);
+        }
+        setSubtitlesSupported(cfg.subtitles_supported !== false);
+        if (desktop && cfg.whisper_languages?.length) {
+          setLanguages({
+            spoken: cfg.whisper_languages,
+            subtitle: cfg.subtitle_languages ?? [],
+            labels: cfg.whisper_language_labels ?? {},
+          });
+          setSpokenLanguage(cfg.whisper_language || "auto");
+          setSubtitleLanguage(cfg.subtitle_language ?? "");
+        }
         const prov = cfg.provider || "gemini";
         const model = cfg.model || cfg.providers?.[prov]?.model || "gemini-3.8-flash";
         setActiveAi({ provider: prov, model });
         saveSelectedAiConfig(prov, model);
+        if (typeof cfg.limits?.cooldown_seconds === "number") {
+          setCooldownDuration(Math.max(0, cfg.limits.cooldown_seconds));
+        }
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [desktop]);
+
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const timer = setInterval(() => {
+      const next = getStoredCooldownRemaining();
+      setCooldownLeft(next);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [cooldownLeft]);
 
   const startProcessing = async () => {
     if (processState !== "idle") return;
+    if (cooldownLeft > 0) {
+      toast.warning(t.upload.toastCooldownWait.replace("{seconds}", String(cooldownLeft)));
+      return;
+    }
 
+    setSourceError(null);
     if (source === "file") {
-      if (!file) {
+      const pickedName = desktop ? localPath : file?.name;
+      if (!pickedName) {
+        setSourceError(t.upload.toastSelectFile);
         toast.error(t.upload.toastSelectFile);
-        fileInput.current?.click();
+        void chooseLocalFile();
         return;
       }
-      const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
-      if (![".mp4", ".mov", ".mkv", ".webm"].includes(ext)) {
-        toast.error(t.upload.toastUnsupportedExt.replace("{ext}", ext));
+      const ext = pickedName.substring(pickedName.lastIndexOf(".")).toLowerCase();
+      if (![".mp4", ".mov", ".m4v", ".mkv", ".webm"].includes(ext)) {
+        const msg = t.upload.toastUnsupportedExt.replace("{ext}", ext || "?");
+        setSourceError(msg);
+        toast.error(msg);
         return;
       }
     } else {
-      if (!urlInput.trim()) {
+      const trimmedUrl = urlInput.trim();
+      if (!trimmedUrl) {
+        setSourceError(t.upload.toastEnterUrl);
         toast.error(t.upload.toastEnterUrl);
+        return;
+      }
+      try {
+        const parsed = new URL(trimmedUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("invalid protocol");
+        }
+      } catch {
+        setSourceError(t.upload.toastInvalidUrl);
+        toast.error(t.upload.toastInvalidUrl);
         return;
       }
     }
 
+    // Browse-first: signed-out users sign in, then this submission continues.
+    if (!requireAuth(() => void startProcessingRef.current())) return;
+
     setProcessState("running");
     try {
-      const formData = new FormData();
-      if (source === "file" && file) {
-        formData.append("file", file);
-      } else {
-        formData.append("url", urlInput.trim());
-      }
-
       const finalAspect = showCustomAr ? getClosestAspect(customWidthPx, customHeightPx) : ratio;
 
       const options = {
@@ -211,8 +389,8 @@ export function UploadPage() {
         min_len: durationRange[0],
         max_len: durationRange[1],
         aspect: finalAspect,
-        layout: layoutMode,
-        subtitles: true,
+        layout: layoutMode === "face" && faceTrackingAvailable === false ? "crop" : layoutMode,
+        subtitles: subtitlesSupported,
         remove_silence: silenceTrim,
         show_title: true,
         instructions: instructions.trim(),
@@ -220,43 +398,74 @@ export function UploadPage() {
         custom_dimensions: showCustomAr
           ? { width: customWidthPx, height: customHeightPx }
           : undefined,
+        ...(desktop && agentChoice ? { agent: agentChoice } : {}),
+        // Until the config arrives the core uses the Settings defaults.
+        ...(desktop && languages
+          ? { language: spokenLanguage, subtitle_language: subtitleLanguage }
+          : {}),
       };
-      formData.append("options", JSON.stringify(options));
-
-      const aiHeaders: Record<string, string> = {};
-      const selectedCfg = loadSelectedAiConfig() ?? activeAi;
-      const kp =
-        selectedCfg.provider in { gemini: 1, openai: 1, anthropic: 1, clipai: 1 }
-          ? keyProviderFor(selectedCfg.provider as HookProviderId)
-          : (selectedCfg.provider as HookProviderId);
-      if (kp) {
-        aiHeaders["X-AI-Provider"] = kp;
-      }
-      if (selectedCfg.model) {
-        aiHeaders["X-AI-Model"] = selectedCfg.model;
-      }
-
-      const job = await createJob(formData, aiHeaders);
+      const job = await createJob({
+        file: source === "file" && !desktop ? file : null,
+        path: source === "file" && desktop ? localPath : null,
+        url: source === "url" ? urlInput.trim() : null,
+        options,
+        ...(desktop ? {} : { headers: buildSelectedAiHeaders(activeAi) }),
+      });
+      saveLastPreset({
+        num_clips: options.num_clips,
+        min_len: options.min_len,
+        max_len: options.max_len,
+        aspect: options.aspect,
+        layout: options.layout,
+        subtitles: options.subtitles,
+        remove_silence: options.remove_silence,
+        show_title: options.show_title,
+      });
       setActiveJobId(job.id);
+      if (cooldownDuration > 0) {
+        storeCooldownSeconds(cooldownDuration);
+        setCooldownLeft(cooldownDuration);
+      }
       setProcessState("done");
       toast.success(t.upload.toastUploadSuccess, {
         description: t.upload.toastUploadDesc.replace("{id}", job.id.slice(-6)),
       });
       setTimeout(() => {
-        navigate({ to: "/app/clips" });
+        navigate({ to: "/app/clips/$id", params: { id: job.id } });
       }, 700);
     } catch (err: unknown) {
       setProcessState("idle");
+      if (err instanceof ApiError && err.status === 429) {
+        const wait = err.retryAfter ?? cooldownDuration;
+        if (wait > 0) {
+          storeCooldownSeconds(wait);
+          setCooldownLeft(wait);
+        }
+      }
       const msg = err instanceof Error ? err.message : t.upload.toastUploadFailed;
+      setSourceError(msg);
       toast.error(msg);
     }
   };
 
+  const startProcessingRef = useRef(startProcessing);
+  startProcessingRef.current = startProcessing;
+
+  const pickedName = desktop
+    ? localPath
+      ? fileNameFromPath(localPath)
+      : null
+    : (file?.name ?? null);
+
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    if (desktop) return;
     setDragging(false);
     const dropped = e.dataTransfer.files?.[0];
-    if (dropped) setFile(dropped);
+    if (dropped) {
+      setFile(dropped);
+      setSourceError(null);
+    }
   };
 
   const processLabel =
@@ -264,28 +473,42 @@ export function UploadPage() {
       ? t.upload.uploadingProcessing
       : processState === "done"
         ? t.upload.started
-        : null;
-  const processIcon = processState === "running" ? "progress_activity" : "check_circle";
+        : cooldownLeft > 0
+          ? t.upload.cooldownButtonLabel.replace("{seconds}", String(cooldownLeft))
+          : null;
+  const processIcon =
+    processState === "running"
+      ? "progress_activity"
+      : processState === "done"
+        ? "check_circle"
+        : cooldownLeft > 0
+          ? "schedule"
+          : "check_circle";
 
   return (
     <>
       <div className="flex flex-col w-full">
-        <div className="relative w-full px-space-lg py-space-md max-w-[1720px] mx-auto">
-          <div className="absolute top-12 left-1/4 w-96 h-96 bg-primary-fixed/30 rounded-full blur-3xl pointer-events-none -z-10"></div>{" "}
-          <div className="absolute top-48 right-10 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl pointer-events-none -z-10"></div>{" "}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md pb-space-lg">
-            <div className="flex flex-col">
-              <div className="flex items-center gap-space-xs mb-1">
+        <div className="relative w-full px-4 sm:px-space-lg pt-space-md pb-44 sm:pb-28 max-w-[1720px] mx-auto">
+          <div
+            className="absolute inset-0 overflow-hidden pointer-events-none -z-10"
+            aria-hidden="true"
+          >
+            <div className="absolute top-12 left-1/4 w-96 h-96 bg-primary-fixed/30 rounded-full blur-3xl"></div>
+            <div className="absolute top-48 right-10 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl"></div>
+          </div>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md pb-space-md sm:pb-space-lg">
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-space-xs mb-1">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold tracking-wide uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>{" "}
                   {t.upload.pipelineConfig}{" "}
                 </span>
                 <span className="text-outline-variant font-label-sm text-label-sm">•</span>
-                <span className="text-on-surface-variant font-label-sm text-label-sm">
-                  {file ? file.name : t.upload.newProject}
+                <span className="text-on-surface-variant font-label-sm text-label-sm truncate max-w-[220px] sm:max-w-none">
+                  {pickedName ?? t.upload.newProject}
                 </span>
               </div>
-              <h1 className="font-headline-lg text-headline-lg font-normal text-on-surface tracking-tight">
+              <h1 className="font-headline-sm sm:font-headline-lg text-headline-sm sm:text-headline-lg font-normal text-on-surface tracking-tight">
                 {t.upload.pageTitle}
               </h1>
               <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl mt-0.5">
@@ -296,11 +519,14 @@ export function UploadPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
             <div className="lg:col-span-7 flex flex-col gap-space-lg">
               <div className="bg-surface-container-low rounded-xl p-space-md shadow-xs">
-                <div className="flex items-center justify-between pb-space-sm mb-space-sm border-b-0">
-                  <div className="flex items-center gap-space-xs bg-surface-container-high p-1 rounded-full">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pb-space-sm mb-space-sm border-b-0">
+                  <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 bg-surface-container-high p-1 rounded-full shrink-0">
                     <button
-                      className={source === "file" ? TAB_ON : TAB_OFF}
-                      onClick={() => setSource("file")}
+                      className={`${source === "file" ? TAB_ON : TAB_OFF} justify-center`}
+                      onClick={() => {
+                        setSource("file");
+                        setSourceError(null);
+                      }}
                       id="tab-btn-file"
                       type="button"
                     >
@@ -308,8 +534,11 @@ export function UploadPage() {
                       <span>{t.upload.tabFile}</span>
                     </button>
                     <button
-                      className={source === "url" ? TAB_ON : TAB_OFF}
-                      onClick={() => setSource("url")}
+                      className={`${source === "url" ? TAB_ON : TAB_OFF} justify-center`}
+                      onClick={() => {
+                        setSource("url");
+                        setSourceError(null);
+                      }}
                       id="tab-btn-url"
                       type="button"
                     >
@@ -317,12 +546,12 @@ export function UploadPage() {
                       <span>{t.upload.tabUrl}</span>
                     </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-label-sm text-label-sm text-outline">
                       {t.upload.supportedFormats}
                     </span>
                     <span
-                      className="material-symbols-outlined text-outline text-[16px]"
+                      className="material-symbols-outlined text-outline text-[16px] shrink-0"
                       title={t.upload.hwAccelHint}
                     >
                       info
@@ -331,19 +560,20 @@ export function UploadPage() {
                 </div>{" "}
                 {source === "file" && (
                   <div
-                    className={`relative group cursor-pointer rounded-xl p-space-xl flex flex-col items-center justify-center text-center transition-all hover:bg-surface-container-high/60 ${dragging ? "bg-primary-fixed/40" : "bg-surface-container-lowest"}`}
+                    className={`relative group cursor-pointer rounded-xl px-4 py-8 sm:p-space-xl flex flex-col items-center justify-center text-center transition-all hover:bg-surface-container-high/60 ${dragging ? "bg-primary-fixed/40" : "bg-surface-container-lowest"}`}
                     id="dropzone-area"
                     role="button"
                     tabIndex={0}
-                    onClick={() => fileInput.current?.click()}
+                    onClick={() => void chooseLocalFile()}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") fileInput.current?.click();
+                      if (e.key === "Enter" || e.key === " ") void chooseLocalFile();
                     }}
                     onDragOver={(e) => {
+                      if (desktop) return;
                       e.preventDefault();
                       setDragging(true);
                     }}
-                    onDragLeave={() => setDragging(false)}
+                    onDragLeave={() => !desktop && setDragging(false)}
                     onDrop={onDrop}
                     style={{
                       backgroundImage:
@@ -369,23 +599,28 @@ export function UploadPage() {
                     </svg>
                     <input
                       ref={fileInput}
+                      disabled={desktop}
                       type="file"
                       accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.mov,.mkv,.mp4,.webm"
                       className="sr-only"
-                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] ?? null);
+                        setSourceError(null);
+                      }}
                     />
                     <div className="relative z-10 flex flex-col items-center">
                       <div className="w-16 h-16 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed mb-space-sm group-hover:scale-110 transition-transform shadow-xs">
                         <span className="material-symbols-outlined text-[32px]">
-                          {file ? "movie" : "cloud_upload"}
+                          {pickedName ? "movie" : "cloud_upload"}
                         </span>
                       </div>
-                      <h3 className="font-title-md text-title-md font-medium text-on-surface">
-                        {file ? file.name : t.upload.dropPrompt}
+                      <h3 className="font-title-md text-title-md font-medium text-on-surface break-all">
+                        {pickedName ?? t.upload.dropPrompt}
                       </h3>
-                      {file && (
+                      {pickedName && (
                         <p className="font-label-md text-label-md text-primary mt-1">
-                          {formatSize(file.size)} • {t.upload.readyToIngest}
+                          {file && !desktop ? `${formatSize(file.size)} • ` : ""}
+                          {t.upload.readyToIngest}
                         </p>
                       )}
                       <p className="font-body-md text-body-md text-on-surface-variant mt-1 max-w-sm">
@@ -427,29 +662,42 @@ export function UploadPage() {
                     <label className="font-label-md text-label-md font-medium text-on-surface mb-2 block">
                       {t.upload.directLinkLabel}
                     </label>{" "}
-                    <div className="flex items-center gap-space-xs">
-                      <div className="relative flex-1 flex items-center bg-surface-container rounded-lg px-3 py-2">
-                        <span className="material-symbols-outlined text-outline mr-2 text-[20px]">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-xs">
+                      <div className="relative flex-1 min-w-0 flex items-center bg-surface-container rounded-lg px-3 py-2">
+                        <span className="material-symbols-outlined text-outline mr-2 text-[20px] shrink-0">
                           link
                         </span>
                         <input
-                          className="w-full bg-transparent text-on-surface font-body-md text-body-md focus:outline-hidden placeholder:text-outline"
+                          className="w-full min-w-0 bg-transparent text-on-surface font-body-md text-body-md focus:outline-hidden placeholder:text-outline"
                           placeholder={t.upload.urlPlaceholder}
                           type="url"
                           value={urlInput}
-                          onChange={(e) => setUrlInput(e.target.value)}
+                          onChange={(e) => {
+                            setUrlInput(e.target.value);
+                            if (sourceError) setSourceError(null);
+                          }}
                         />
                       </div>
                       <button
-                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-5 h-11 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-default"
                         type="button"
+                        disabled={processState !== "idle" || cooldownLeft > 0}
                         onClick={startProcessing}
                       >
-                        <span className="material-symbols-outlined text-[18px]">download</span>
-                        <span>{t.upload.importUrl}</span>
+                        <span className="material-symbols-outlined text-[18px]">
+                          {cooldownLeft > 0 ? "schedule" : "download"}
+                        </span>
+                        <span>
+                          {cooldownLeft > 0
+                            ? t.upload.cooldownButtonLabel.replace(
+                                "{seconds}",
+                                String(cooldownLeft),
+                              )
+                            : t.upload.importUrl}
+                        </span>
                       </button>
                     </div>{" "}
-                    <div className="flex items-center gap-4 mt-2 text-on-surface-variant font-label-sm text-label-sm">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-on-surface-variant font-label-sm text-label-sm">
                       <span className="flex items-center gap-1">
                         <span className="w-2 h-2 rounded-full bg-primary"></span> YouTube VOD
                       </span>
@@ -461,6 +709,17 @@ export function UploadPage() {
                         {t.upload.gdrivePublic}
                       </span>
                     </div>
+                  </div>
+                )}
+                {sourceError && (
+                  <div
+                    role="alert"
+                    className="mt-space-sm p-3 rounded-xl bg-error-container text-on-error-container text-xs flex items-center gap-2"
+                  >
+                    <span className="material-symbols-outlined text-[18px] shrink-0 text-red-500">
+                      error
+                    </span>
+                    <span>{sourceError}</span>
                   </div>
                 )}
               </div>
@@ -497,7 +756,7 @@ export function UploadPage() {
                   </div>
                 </div>
                 <div className="flex flex-col gap-2 bg-surface-container rounded-xl p-3">
-                  <div className="flex items-center justify-between font-label-md text-label-md">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 font-label-md text-label-md">
                     <span className="text-on-surface font-medium">{t.upload.targetDuration}</span>
                     <span className="text-primary font-bold">
                       {durationRange[0]}s - {durationRange[1]}s{" "}
@@ -531,35 +790,37 @@ export function UploadPage() {
                     />
                   </div>
                   <div className="relative w-full h-5 font-label-sm text-[11px] text-outline px-1">
-                    <span className="absolute left-1">10s (Min)</span>
+                    <span className="absolute left-1">
+                      10s <span className="hidden sm:inline">(Min)</span>
+                    </span>
                     <span
                       className="absolute -translate-x-1/2 text-center whitespace-nowrap"
                       style={{ left: "25%" }}
                     >
-                      30s (Shorts)
+                      30s <span className="hidden sm:inline">(Shorts)</span>
                     </span>
                     <span
                       className="absolute -translate-x-1/2 text-center whitespace-nowrap"
                       style={{ left: "62.5%" }}
                     >
-                      60s (Reels)
+                      60s <span className="hidden sm:inline">(Reels)</span>
                     </span>
                     <span className="absolute right-1">
-                      120s ({t.upload.durationMax})
+                      120s <span className="hidden sm:inline">({t.upload.durationMax})</span>
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-space-sm bg-surface-container rounded-xl px-3 py-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-surface-container rounded-xl px-3 py-2.5">
                   <div className="flex flex-col min-w-0">
                     <span className="font-label-md text-label-md text-on-surface font-medium">
                       {t.upload.targetClips}
                     </span>
-                    <span className="font-body-sm text-xs text-on-surface-variant truncate">
+                    <span className="font-body-sm text-xs text-on-surface-variant">
                       {t.upload.targetClipsDesc}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 bg-surface-container-lowest rounded-full p-1 shadow-xs shrink-0">
+                  <div className="flex items-center self-start sm:self-auto gap-1 bg-surface-container-lowest rounded-full p-1 shadow-xs shrink-0">
                     <button
                       type="button"
                       aria-label={t.upload.decrease5}
@@ -622,27 +883,54 @@ export function UploadPage() {
                       </label>
                       <div className="grid grid-cols-1 gap-2">
                         <label
-                          className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${layoutMode === "face" ? "bg-surface-container-high ring-1 ring-primary" : "bg-surface-container hover:bg-surface-container-high"}`}
-                          onClick={() => setLayoutMode("face")}
+                          data-testid="layout-face-option"
+                          aria-disabled={faceTrackingAvailable === false}
+                          className={`flex items-center justify-between p-3 rounded-lg transition-colors ${
+                            faceTrackingAvailable === false
+                              ? "bg-surface-container opacity-60 cursor-not-allowed"
+                              : layoutMode === "face"
+                                ? "bg-surface-container-high ring-1 ring-primary cursor-pointer"
+                                : "bg-surface-container hover:bg-surface-container-high cursor-pointer"
+                          }`}
+                          onClick={() => faceTrackingAvailable !== false && setLayoutMode("face")}
                         >
                           <div className="flex items-center gap-3">
                             <input
                               checked={layoutMode === "face"}
                               onChange={() => setLayoutMode("face")}
-                              className="accent-primary w-4 h-4 cursor-pointer"
+                              disabled={faceTrackingAvailable === false}
+                              className="accent-primary w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                               name="speaker-tracking"
                               type="radio"
                             />
                             <div className="flex flex-col">
-                              <span className="font-label-md text-label-md font-semibold text-on-surface">
+                              <span className="flex flex-wrap items-center gap-1.5 font-label-md text-label-md font-semibold text-on-surface">
                                 {t.upload.smartFaceTracking}
+                                {faceTrackingAvailable === false && (
+                                  <span className="rounded-full bg-surface-container-highest px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                                    {t.upload.faceNotInstalled}
+                                  </span>
+                                )}
                               </span>
                               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                                {t.upload.smartFaceDesc}
+                                {faceTrackingAvailable === false
+                                  ? t.upload.faceNotInstalledDesc
+                                  : t.upload.smartFaceDesc}
                               </span>
+                              {faceTrackingAvailable === false && (
+                                <Link
+                                  to="/app/settings"
+                                  className="mt-1 w-fit text-label-sm font-medium text-primary underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t.upload.openDoctor}
+                                </Link>
+                              )}
                             </div>
                           </div>
-                          <span className="material-symbols-outlined text-primary text-[20px]">
+                          <span
+                            className={`material-symbols-outlined text-[20px] ${faceTrackingAvailable === false ? "text-outline" : "text-primary"}`}
+                          >
                             person_pin_circle
                           </span>
                         </label>
@@ -674,8 +962,8 @@ export function UploadPage() {
                       </div>
                     </div>
                     <div className="flex flex-col gap-3 pt-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex flex-col max-w-[80%]">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0 flex-1">
                           <span className="font-label-md text-label-md font-semibold text-on-surface">
                             {t.upload.bRoll}
                           </span>
@@ -683,14 +971,10 @@ export function UploadPage() {
                             {t.upload.bRollDesc}
                           </span>
                         </div>
-                        <Toggle
-                          checked={bRoll}
-                          onChange={setBRoll}
-                          label={t.upload.bRoll}
-                        />
+                        <Toggle checked={bRoll} onChange={setBRoll} label={t.upload.bRoll} />
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div className="flex flex-col max-w-[80%]">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col min-w-0 flex-1">
                           <span className="font-label-md text-label-md font-semibold text-on-surface">
                             {t.upload.removeSilence}
                           </span>
@@ -705,7 +989,7 @@ export function UploadPage() {
                         />
                       </div>
                       <div className="flex flex-col gap-2 pt-2">
-                        <div className="flex items-center justify-between font-label-md text-label-md">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 font-label-md text-label-md">
                           <span className="text-on-surface font-semibold">
                             {t.upload.viralityThreshold}
                           </span>
@@ -727,13 +1011,17 @@ export function UploadPage() {
                         />
                         <div className="relative w-full h-5 text-xs text-on-surface-variant font-medium px-1">
                           <span className="absolute left-1">
-                            50% ({t.upload.viralityLoose})
+                            50% <span className="hidden sm:inline">({t.upload.viralityLoose})</span>
                           </span>
                           <span className="absolute left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
-                            80% ({t.upload.viralityRecommended})
+                            80%{" "}
+                            <span className="hidden sm:inline">
+                              ({t.upload.viralityRecommended})
+                            </span>
                           </span>
                           <span className="absolute right-1">
-                            95% ({t.upload.viralityStrict})
+                            95%{" "}
+                            <span className="hidden sm:inline">({t.upload.viralityStrict})</span>
                           </span>
                         </div>
                         <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -937,7 +1225,9 @@ export function UploadPage() {
                       {t.upload.clipObjectiveTitle}
                     </h3>
                   </div>
-                  <span className="font-label-sm text-label-sm text-outline">{t.upload.pacingHeuristic}</span>
+                  <span className="font-label-sm text-label-sm text-outline">
+                    {t.upload.pacingHeuristic}
+                  </span>
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="font-label-sm text-label-sm font-medium text-on-surface-variant">
@@ -1010,6 +1300,69 @@ export function UploadPage() {
                     )}
                   />
                 </div>
+                {desktop && languages && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <label
+                          htmlFor="studio-language"
+                          className="font-label-sm text-label-sm font-medium text-on-surface-variant"
+                        >
+                          {t.desktop.whisperLanguage}
+                        </label>
+                        <Dropdown
+                          id="studio-language"
+                          tone="container"
+                          size="md"
+                          icon="record_voice_over"
+                          value={spokenLanguage}
+                          onValueChange={setSpokenLanguage}
+                          options={languages.spoken.map((code) => ({
+                            value: code,
+                            label:
+                              code === "auto"
+                                ? t.desktop.languageAuto
+                                : languageLabel(code, locale, languages.labels[code]),
+                          }))}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <label
+                          htmlFor="studio-subtitle-language"
+                          className="font-label-sm text-label-sm font-medium text-on-surface-variant"
+                        >
+                          {t.desktop.subtitleLanguage}
+                        </label>
+                        <Dropdown
+                          id="studio-subtitle-language"
+                          tone="container"
+                          size="md"
+                          icon="subtitles"
+                          disabled={!subtitlesSupported}
+                          value={subtitleLanguage || SAME_LANGUAGE}
+                          onValueChange={(v) => setSubtitleLanguage(v === SAME_LANGUAGE ? "" : v)}
+                          options={[
+                            { value: SAME_LANGUAGE, label: t.desktop.subtitleLanguageSame },
+                            ...languages.subtitle.map((code) => ({
+                              value: code,
+                              label: languageLabel(code, locale, languages.labels[code]),
+                            })),
+                          ]}
+                        />
+                      </div>
+                    </div>
+                    {spokenLanguage === "auto" && (
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {t.desktop.languageAutoHint}
+                      </p>
+                    )}
+                    {subtitleLanguage && subtitleLanguage !== spokenLanguage && (
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {t.desktop.subtitleLanguageHint}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <label
@@ -1037,73 +1390,112 @@ export function UploadPage() {
                 </div>
               </div>
             </div>
-          </div>{" "}
-          <div className="sticky bottom-0 z-30 mt-space-lg pb-space-md">
-            <div className="bg-surface-container-low/95 backdrop-blur-xl rounded-xl p-space-md shadow-[0_-4px_16px_rgba(79,55,138,0.10)] flex flex-col md:flex-row items-center justify-between gap-space-md">
-              <div className="flex items-center gap-space-md">
-                <div className="flex items-center justify-center w-12 h-12 rounded-full bg-secondary-container text-on-secondary-container">
-                  <span className="material-symbols-outlined text-[24px]">tune</span>
-                </div>
-                <div>
-                  <h4 className="font-title-sm text-title-sm font-medium text-on-surface">
-                    {t.upload.summaryTitle}
-                  </h4>{" "}
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
-                    {t.upload.facialTrackingOn} • {t.upload.durationLabel}: {durationRange[0]}s -{" "}
-                    {durationRange[1]}s • {targetClips}{" "}
-                    {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
-                  </p>
-                </div>
+          </div>
+        </div>
+        <div
+          data-testid="upload-bottom-toolbar"
+          className="fixed bottom-0 left-0 right-0 lg:left-(--studio-sidebar-width) z-30 bg-surface-container-low/95 backdrop-blur-xl border-t border-outline-variant/40 shadow-[0_-4px_20px_rgba(79,55,138,0.10)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="max-w-[1720px] mx-auto px-4 sm:px-space-lg py-2.5 sm:py-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-space-md">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="hidden md:flex items-center justify-center w-11 h-11 shrink-0 rounded-full bg-secondary-container text-on-secondary-container">
+                <span className="material-symbols-outlined text-[22px]">tune</span>
               </div>
-              <div className="flex items-center gap-space-sm shrink-0">
-                <div className="text-right hidden sm:block whitespace-nowrap">
+              <div className="min-w-0">
+                <h4 className="font-title-sm text-title-sm font-medium text-on-surface truncate">
+                  {t.upload.summaryTitle}
+                </h4>
+                <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
+                  {t.upload.presetPrefix}: {ratioLabel} • {captionSummary} •{" "}
+                  {layoutMode === "face" ? t.upload.facialTrackingOn : t.upload.centerCrop} •{" "}
+                  {t.upload.durationLabel}: {durationRange[0]}s - {durationRange[1]}s •{" "}
+                  {targetClips} {targetClips === 1 ? t.upload.clipSingular : t.upload.clipPlural}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-space-sm shrink-0">
+              {desktop ? (
+                <div className="flex flex-col items-end gap-0.5">
+                  <label
+                    htmlFor="studio-agent"
+                    className="font-label-sm text-label-sm text-outline whitespace-nowrap"
+                  >
+                    {t.desktop.agentLabel}
+                  </label>
+                  {agentScan &&
+                  usableAgents(agentScan).length === 0 &&
+                  agentChoice !== MCP_AGENT ? (
+                    <Link
+                      to="/app/settings"
+                      className="font-label-md text-label-md font-medium text-primary underline underline-offset-2 whitespace-nowrap"
+                    >
+                      {t.desktop.noAgent} · {t.desktop.manageAgents}
+                    </Link>
+                  ) : (
+                    <select
+                      id="studio-agent"
+                      value={agentChoice}
+                      onChange={(e) => setAgentChoice(e.target.value)}
+                      className="max-w-[220px] rounded-lg bg-surface-container-lowest px-2 py-1 font-label-md text-label-md text-on-surface ring-1 ring-outline-variant focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {!agentChoice && <option value="">{t.desktop.agentLabel}</option>}
+                      {usableAgents(agentScan).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                      <option value={MCP_AGENT}>{t.desktop.mcpAgentOption}</option>
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <div className="text-right hidden md:block whitespace-nowrap">
                   <span className="font-label-sm text-label-sm text-outline block">
                     {t.upload.estimatedCompute}
-                  </span>{" "}
+                  </span>
                   <span className="font-label-md text-label-md font-bold text-on-surface">
                     {t.upload.pipelineName} ({activeAi.model})
                   </span>
                 </div>
-                <div
-                  className="flex items-stretch h-11 rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
-                  role="group"
-                  aria-label={t.upload.processActionsAria}
+              )}
+              <div
+                className="flex items-stretch w-full sm:w-auto min-h-[44px] rounded-full bg-primary text-on-primary shadow-xs overflow-hidden"
+                role="group"
+                aria-label={t.upload.processActionsAria}
+              >
+                <button
+                  className="flex items-center justify-center gap-1.5 flex-1 sm:flex-initial pl-3.5 sm:pl-4 pr-3 whitespace-nowrap font-label-md text-xs sm:text-label-md font-medium hover:bg-primary-container transition-colors cursor-pointer"
+                  type="button"
+                  onClick={() => navigate({ to: "/app/clips" })}
                 >
-                  <button
-                    className="flex items-center gap-1.5 pl-4 pr-3 whitespace-nowrap font-label-md text-label-md font-medium hover:bg-primary-container transition-colors cursor-pointer"
-                    type="button"
-                    onClick={() => navigate({ to: "/app/clips" })}
-                  >
-                    <span className="material-symbols-outlined text-[18px]">history</span>
-                    <span>{t.upload.viewQueue}</span>
-                  </button>
-                  <span className="w-px my-2 bg-on-primary/30" aria-hidden="true"></span>
-                  <button
-                    className="flex items-center gap-1.5 pl-3 pr-5 whitespace-nowrap font-label-md text-label-md font-medium hover:bg-primary-container transition-colors disabled:cursor-default cursor-pointer disabled:opacity-60"
-                    id="start-ai-btn"
-                    type="button"
-                    onClick={startProcessing}
-                    disabled={processState !== "idle"}
-                  >
-                    {processLabel ? (
-                      <>
-                        <span
-                          className={`material-symbols-outlined text-[18px] ${processState === "running" ? "animate-spin" : ""}`}
-                          style={{ fontVariationSettings: "'FILL' 1" }}
-                        >
-                          {processIcon}
-                        </span>
-                        <span>{processLabel}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{t.upload.startProcessing}</span>
-                        <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                  <span className="material-symbols-outlined text-[18px]">history</span>
+                  <span>{t.upload.viewQueue}</span>
+                </button>
+                <span className="w-px my-2 bg-on-primary/30 shrink-0" aria-hidden="true"></span>
+                <button
+                  className="flex items-center justify-center gap-1.5 flex-1 sm:flex-initial pl-3 pr-4 sm:pr-5 whitespace-nowrap font-label-md text-xs sm:text-label-md font-medium hover:bg-primary-container transition-colors disabled:cursor-default cursor-pointer disabled:opacity-60"
+                  id="start-ai-btn"
+                  type="button"
+                  onClick={startProcessing}
+                  disabled={processState !== "idle" || cooldownLeft > 0}
+                >
+                  {processLabel ? (
+                    <>
+                      <span
+                        className={`material-symbols-outlined text-[18px] ${processState === "running" ? "animate-spin" : ""}`}
+                        style={{ fontVariationSettings: "'FILL' 1" }}
+                      >
+                        {processIcon}
+                      </span>
+                      <span>{processLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{t.upload.startProcessing}</span>
+                      <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>

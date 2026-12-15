@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import logging
 import os
 import re
 import shutil
@@ -33,9 +34,12 @@ ENV_FILE = ROOT / ".env"
 load_dotenv(ENV_FILE)
 PUBLIC_MODE = os.environ.get("PUBLIC_MODE", "false").strip().lower() in ("1", "true", "yes", "on")
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true" if PUBLIC_MODE else "true").strip().lower() in ("1", "true", "yes", "on")
-JOB_RATE_LIMIT = max(1, int(os.environ.get("JOB_RATE_LIMIT", "5")))
-JOB_RATE_WINDOW_SECONDS = max(1, int(os.environ.get("JOB_RATE_WINDOW_SECONDS", "3600")))
+JOB_COOLDOWN_SECONDS = max(0, int(os.environ.get("JOB_COOLDOWN_SECONDS", "15")))
+JOB_RATE_LIMIT = 1
+JOB_RATE_WINDOW_SECONDS = max(1, JOB_COOLDOWN_SECONDS)
 job_rate_limiter = ratelimit.JobRateLimiter(JOB_RATE_LIMIT, JOB_RATE_WINDOW_SECONDS)
+# Aplikasi desktop mengirim heartbeat sekali sehari; batas per IP hanya menahan banjir request.
+heartbeat_rate_limiter = ratelimit.JobRateLimiter(120, 3600)
 SESSION_COOKIE = security.SESSION_COOKIE
 USER_TOKEN_COOKIE = security.USER_TOKEN_COOKIE
 AI_CREDS_COOKIE = security.AI_CREDS_COOKIE
@@ -60,10 +64,57 @@ async def _retention_purge_loop(stop_event: asyncio.Event) -> None:
             pass
 
 
+async def recover_interrupted_jobs(target_store=store, spawn_fn=None) -> list[str]:
+    """Resume jobs left incomplete across a server restart from their last completed stage."""
+    spawn_fn = spawn_fn or spawn
+    recovered: list[str] = []
+    pending_ids = list(getattr(target_store, "interrupted_job_ids", []))
+    if hasattr(target_store, "interrupted_job_ids"):
+        target_store.interrupted_job_ids.clear()
+
+    for job_id in pending_ids:
+        job = target_store.jobs.get(job_id)
+        if not job:
+            continue
+        stage = pipeline.infer_resume_stage(job)
+
+        if stage == "download" and job.get("source_type") == "upload" and not pipeline.find_existing_source(job):
+            job["status"] = "error"
+            job["stage"] = "Gagal"
+            job["error"] = "File sumber hilang saat server dihentikan. Silakan unggah ulang."
+            target_store.save(job)
+            continue
+
+        if stage != "render":
+            ai_ctx = _resolve_stored_ai_context_for_job(job)
+            if ai_ctx:
+                job["_ai_context"] = ai_ctx
+            has_key = bool(ai_ctx and ai_ctx.get("key")) or (not PUBLIC_MODE and bool(analysis.api_key()))
+            if PUBLIC_MODE and not has_key:
+                job["status"] = "error"
+                job["stage"] = "Gagal"
+                job["error"] = (
+                    "Server dihentikan saat proses berjalan. Klik Coba Lagi untuk melanjutkan dari tahap terakhir."
+                )
+                target_store.save(job)
+                continue
+
+        if job.get("status") != "done":
+            job["status"] = "queued"
+            job["error"] = None
+            job["stage"] = "Melanjutkan otomatis setelah restart…"
+            target_store.save(job)
+        spawn_fn(pipeline.resume_or_retry(job))
+        recovered.append(job_id)
+
+    return recovered
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Inisialisasi database MySQL untuk manajemen akun pengguna
     db.init_db()
+    await recover_interrupted_jobs()
     stop_event = asyncio.Event()
     purge_task = asyncio.create_task(_retention_purge_loop(stop_event))
     try:
@@ -299,6 +350,29 @@ class ConfigIn(BaseModel):
     ai_timeout_minutes: int | None = None
 
 
+def _resolve_stored_ai_context_for_job(job: dict) -> dict | None:
+    """Resolve persisted AI credentials from MySQL (for logged-in users) or server env."""
+    user_id = job.get("user_id")
+    if user_id:
+        try:
+            user_ai = db.get_user_ai_credentials(int(user_id))
+            if isinstance(user_ai, dict):
+                prov = (user_ai.get("provider") or analysis.provider()).strip().lower()
+                p_data = (user_ai.get("providers") or {}).get(prov) or {}
+                key = (p_data.get("key") or "").strip()
+                if key and prov in analysis.PROVIDERS:
+                    model = (p_data.get("model") or "").strip() or analysis.model_name(prov)
+                    return {"provider": prov, "key": key, "model": model}
+        except Exception:
+            pass
+    if not PUBLIC_MODE:
+        prov = analysis.provider()
+        key = analysis.api_key(prov)
+        if key:
+            return {"provider": prov, "key": key, "model": analysis.model_name(prov)}
+    return None
+
+
 def _request_ai_context(provider_name: str | None, key: str | None, model: str | None,
                         *, request: Request | None = None, required: bool = True) -> dict | None:
     secret = (key or "").strip()
@@ -452,8 +526,9 @@ def get_config(request: Request = None):
         "job_retention_hours": security.job_retention_hours(),
         "allowed_domains": sorted(security.allowed_domains()),
         "limits": {
+            "cooldown_seconds": JOB_COOLDOWN_SECONDS,
             "jobs_per_window": JOB_RATE_LIMIT,
-            "window_seconds": JOB_RATE_WINDOW_SECONDS,
+            "window_seconds": JOB_COOLDOWN_SECONDS,
             "max_concurrent_jobs": pipeline.MAX_CONCURRENT_JOBS,
             "max_concurrent_renders": pipeline.MAX_CONCURRENT_RENDERS,
             "execution_timeout_minutes": security.execution_timeout_minutes(),
@@ -535,15 +610,26 @@ async def create_job(
     x_ai_key: str | None = Header(None),
     x_ai_model: str | None = Header(None),
 ):
-    if RATE_LIMIT_ENABLED or PUBLIC_MODE:
-        rate_keys = get_rate_keys(request)
-        allowed, retry_after = job_rate_limiter.allow(*rate_keys)
-        if not allowed:
-            raise HTTPException(
-                429,
-                f"Batas pembuatan proyek tercapai ({JOB_RATE_LIMIT} per jam). Coba lagi nanti.",
-                headers={"Retry-After": str(retry_after)},
-            )
+    cooldown_active = (RATE_LIMIT_ENABLED or PUBLIC_MODE) and JOB_COOLDOWN_SECONDS > 0
+    rate_keys = get_rate_keys(request) if cooldown_active else []
+
+    def _check_cooldown(*, consume: bool) -> None:
+        if not cooldown_active:
+            return
+        if consume:
+            allowed, wait = job_rate_limiter.allow(*rate_keys)
+            if allowed:
+                return
+        else:
+            wait = job_rate_limiter.retry_after(*rate_keys)
+            if wait <= 0:
+                return
+        raise HTTPException(
+            429,
+            f"Tunggu {wait} detik sebelum membuat proyek video baru.",
+            headers={"Retry-After": str(wait)},
+        )
+
     raw = json.loads(options or "{}")
     has_custom_media = bool(raw.get("has_custom_media", False))
     if not has_custom_media:
@@ -581,6 +667,7 @@ async def create_job(
                 f"Format file '{ext or 'unknown'}' tidak didukung. "
                 f"Gunakan kontainer video yang diizinkan: {', '.join(sorted(security.ALLOWED_VIDEO_EXTENSIONS))}."
             )
+        _check_cooldown(consume=False)
 
         tmp_dir = store.DATA_DIR / ".tmp_uploads"
         tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -618,6 +705,7 @@ async def create_job(
 
             safe_filename = Path(file.filename).name
             ai_context = _request_ai_context(x_ai_provider, x_ai_key, x_ai_model, request=request)
+            _check_cooldown(consume=True)
             job = store.create(safe_filename, "upload", opts)
             user = CURRENT_USER.get() or resolve_user_from_request(request)
             if user:
@@ -639,7 +727,9 @@ async def create_job(
         except security.SecurityValidationError as e:
             raise HTTPException(400, str(e))
         ai_context = _request_ai_context(x_ai_provider, x_ai_key, x_ai_model, request=request)
+        _check_cooldown(consume=True)
         job = store.create(url, "url", opts)
+        job["source_url"] = url
         user = CURRENT_USER.get() or resolve_user_from_request(request)
         if user:
             job["user_id"] = user["id"]
@@ -655,6 +745,11 @@ async def create_job(
     return store.public_job(job)
 
 
+class ClipRangeIn(BaseModel):
+    start: float
+    end: float
+
+
 class RerenderIn(BaseModel):
     aspect: str
     layout: str
@@ -665,6 +760,51 @@ class RerenderIn(BaseModel):
     intro_id: str | None = None
     outro_id: str | None = None
     channels: list[str] | None = None
+    # Hanya klip ini yang dirender ulang (semua klip bila kosong).
+    target_clip_ids: list[str] | None = None
+    # Titik potong baru, diterapkan bersamaan agar trim + ganti format cukup sekali render.
+    clip_ranges: dict[str, ClipRangeIn] | None = None
+
+
+@app.post("/api/jobs/{job_id}/retry")
+async def retry_job(
+    job_id: str,
+    request: Request,
+    x_ai_provider: str | None = Header(None),
+    x_ai_key: str | None = Header(None),
+    x_ai_model: str | None = Header(None),
+):
+    job = get_job(job_id)
+    if job.get("status") not in ("done", "error") or any(
+        c.get("status") in ("queued", "rendering") for c in (job.get("clips") or [])
+    ):
+        raise HTTPException(409, "Proyek masih berjalan atau sedang merender.")
+
+    stage = pipeline.infer_resume_stage(job)
+    if stage == "render":
+        job_dir = store.dir(job["id"])
+        needs_render = any(
+            c.get("status") != "ready"
+            or not c.get("file")
+            or not (job_dir / str(c["file"])).is_file()
+            for c in (job.get("clips") or [])
+        )
+        if not needs_render and job.get("status") == "done":
+            raise HTTPException(400, "Semua klip sudah selesai dirender. Gunakan Render Ulang untuk mengubah format.")
+    else:
+        ai_context = _request_ai_context(
+            x_ai_provider, x_ai_key, x_ai_model, request=request, required=True
+        )
+        if ai_context:
+            job["_ai_context"] = ai_context
+
+    job["status"] = "queued"
+    job["error"] = None
+    job["progress"] = 0.0
+    job["stage"] = "Melanjutkan dari tahap terakhir…"
+    await store.publish(job)
+    spawn(pipeline.resume_or_retry(job))
+    return store.public_job(job)
 
 
 @app.post("/api/jobs/{job_id}/rerender")
@@ -676,6 +816,15 @@ async def rerender_all(job_id: str, body: RerenderIn):
         raise HTTPException(400, "Opsi tidak valid.")
     if any(c["status"] in ("queued", "rendering") for c in job["clips"]):
         raise HTTPException(409, "Tunggu sampai semua klip selesai dirender.")
+    targets = [c for c in job["clips"] if not body.target_clip_ids or c["id"] in body.target_clip_ids]
+    if not targets:
+        raise HTTPException(400, "Tidak ada klip untuk dirender.")
+    ranges = {c["id"]: body.clip_ranges[c["id"]] for c in targets if c["id"] in (body.clip_ranges or {})}
+    for rng in ranges.values():  # Validasi semua dulu agar galat tidak meninggalkan perubahan separuh.
+        _check_range(job, ClipIn(start=rng.start, end=rng.end))
+    for clip in targets:
+        if rng := ranges.get(clip["id"]):
+            clip.update(start=round(rng.start, 2), end=round(rng.end, 2))
     job["options"].update(aspect=body.aspect, layout=body.layout, subtitles=body.subtitles,
                           remove_silence=body.remove_silence, show_title=body.show_title,
                           logo_id=body.logo_id, intro_id=body.intro_id, outro_id=body.outro_id)
@@ -683,12 +832,12 @@ async def rerender_all(job_id: str, body: RerenderIn):
         job["options"]["channels"] = body.channels[:20]
     job["status"] = "rendering"
     job["stage"] = "Menunggu antrean..."
-    for clip in job["clips"]:
+    for clip in targets:
         clip.update(status="queued", stage="Menunggu antrean...", progress=0.0, error=None)
     await store.publish(job)
-    for clip in job["clips"]:
+    for clip in targets:
         spawn(pipeline.render(job, clip))
-    return job
+    return store.public_job(job)
 
 
 @app.delete("/api/jobs/{job_id}")
@@ -1188,6 +1337,53 @@ async def refresh_publish(job_id: str, clip_id: str):
                      link=st.get("externalLink"), error=(st.get("error") or {}).get("message"))
     await store.publish(job)
     return pub
+
+
+# ---------- Telemetri desktop (non-sensitif) ----------
+
+DESKTOP_OS = {"linux", "macos", "windows"}
+DESKTOP_ARCH = {"x86_64", "aarch64"}
+APP_VERSION_RE = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}(?:[-+][0-9A-Za-z.-]{1,20})?$")
+
+
+class DesktopHeartbeatIn(BaseModel):
+    # Field lain ditolak: heartbeat tidak boleh membawa path, judul video, atau kredensial.
+    model_config = {"extra": "forbid"}
+
+    install_id: str
+    app_version: str
+    os: str
+    arch: str
+    user_id: int | None = None
+
+
+@app.post("/api/telemetry/desktop-heartbeat")
+async def desktop_heartbeat(request: Request, body: DesktopHeartbeatIn):
+    """Hitung instalasi aplikasi desktop. Akun hanya ditautkan kalau `user_id` cocok dengan token
+    yang dikirim, jadi klien tidak bisa menautkan instalasi ke akun orang lain."""
+    allowed, retry_after = heartbeat_rate_limiter.allow(f"ip:{get_client_ip(request)}")
+    if not allowed:
+        raise HTTPException(429, "Terlalu banyak heartbeat.", headers={"Retry-After": str(retry_after)})
+    try:
+        install_id = str(UUID(body.install_id))
+    except ValueError:
+        raise HTTPException(422, "install_id harus UUID.")
+    if not APP_VERSION_RE.match(body.app_version):
+        raise HTTPException(422, "app_version tidak valid.")
+    if body.os not in DESKTOP_OS or body.arch not in DESKTOP_ARCH:
+        raise HTTPException(422, "os/arch tidak dikenal.")
+    user_id = None
+    if body.user_id is not None:
+        user = CURRENT_USER.get() or resolve_user_from_request(request)
+        if user and int(user["id"]) == body.user_id:
+            user_id = body.user_id
+    try:
+        await asyncio.to_thread(db.record_desktop_heartbeat, install_id, body.app_version, body.os,
+                                body.arch, user_id)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("desktop heartbeat not stored")
+        raise HTTPException(503, "Heartbeat tidak tersimpan. Coba lagi nanti.")
+    return {"ok": True, "linked": user_id is not None}
 
 
 # ---------- File media (mendukung Range request untuk seek video) ----------

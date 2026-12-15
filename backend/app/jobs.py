@@ -85,19 +85,23 @@ class Store:
     def __init__(self) -> None:
         self.jobs: dict[str, dict] = {}
         self._last_progress: dict[str, float] = {}
+        self.interrupted_job_ids: list[str] = []
         for f in DATA_DIR.glob("*/job.json"):
             try:
                 job = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
-            # Proses yang terputus karena server dimatikan.
             needs_save = False
-            if job["status"] not in ("done", "error"):
-                job["status"], job["error"] = "error", "Server dihentikan saat proses berjalan."
-                needs_save = True
-            for c in job["clips"]:
-                if c["status"] in ("queued", "rendering"):
-                    c["status"], c["error"] = "error", "Render terputus. Klik Render ulang."
+            job_interrupted = job.get("status") not in ("done", "error")
+            clip_interrupted = any(c.get("status") in ("queued", "rendering") for c in job.get("clips") or [])
+            if job_interrupted or clip_interrupted:
+                self.interrupted_job_ids.append(job["id"])
+                if job_interrupted:
+                    job["stage"] = "Menunggu pemulihan setelah restart…"
+                    needs_save = True
+            for c in job.get("clips") or []:
+                if c.get("status") in ("queued", "rendering"):
+                    c["status"], c["stage"], c["error"] = "queued", "Menunggu antrean...", None
                     needs_save = True
                 pub = c.get("publish")
                 if pub and pub["status"] in ("uploading", "posting"):

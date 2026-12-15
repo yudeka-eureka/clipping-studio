@@ -1,7 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { LandingPage } from "@/components/pages/LandingPage";
+import { isTauri } from "@/lib/runtime";
 
 export const Route = createFileRoute("/")({
+  // The desktop app has no marketing page: it opens on the projects gallery.
+  beforeLoad: () => {
+    if (isTauri()) throw redirect({ to: "/app/clips" });
+  },
   head: () => ({
     meta: [
       { title: "Clipping Studio \u2014 Dari video panjang ke klip untuk ditinjau" },

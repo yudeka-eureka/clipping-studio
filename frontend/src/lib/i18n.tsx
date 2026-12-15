@@ -143,6 +143,11 @@ export interface Translations {
     appearance: string;
     switchLang: string;
     currentLang: string;
+    projects: string;
+    newProject: string;
+    settings: string;
+    back: string;
+    signIn: string;
   };
   sidebar: {
     studio: string;
@@ -157,8 +162,256 @@ export interface Translations {
     failed: string;
     queued: string;
     untitledVideo: string;
+    openMenu: string;
+    closeMenu: string;
+    projects: string;
+    newClip: string;
+    guestTitle: string;
+    guestDesc: string;
+  };
+  gallery: {
+    pageTitle: string;
+    pageSubtitle: string;
+    projectCount: string;
+    quickTitle: string;
+    quickSubtitle: string;
+    sourceLabel: string;
+    urlPlaceholder: string;
+    dropPrompt: string;
+    dropActive: string;
+    browse: string;
+    removeSource: string;
+    queryLabel: string;
+    queryPlaceholder: string;
+    goToStudio: string;
+    process: string;
+    processing: string;
+    processHint: string;
+    sourceRequired: string;
+    invalidUrl: string;
+    unsupportedFile: string;
+    processStarted: string;
+    libraryLabel: string;
+    searchPlaceholder: string;
+    searchLabel: string;
+    time: Record<"all" | "today" | "yesterday" | "week" | "month" | "older", string>;
+    status: Record<"all" | "ready" | "processing" | "failed" | "pinned", string>;
+    state: Record<"ready" | "processing" | "queued" | "failed", string>;
+    pinnedGroup: string;
+    sourceFilter: string;
+    sourceAll: string;
+    sourceUpload: string;
+    sourceUrl: string;
+    aspectFilter: string;
+    aspectAll: string;
+    agentFilter: string;
+    agentAll: string;
+    sortLabel: string;
+    sort: Record<"updated" | "newest" | "name" | "clips" | "score", string>;
+    viewGrid: string;
+    viewList: string;
+    clipCount: string;
+    clipCountOne: string;
+    topScore: string;
+    noClipsYet: string;
+    menuLabel: string;
+    openProject: string;
+    pin: string;
+    unpin: string;
+    retry: string;
+    downloadAll: string;
+    openFolder: string;
+    stop: string;
+    delete: string;
+    deleteTitle: string;
+    deleteDesc: string;
+    deleteConfirm: string;
+    deleted: string;
+    retryStarted: string;
+    stopped: string;
+    exportDone: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    emptySteps: [string, string, string];
+    checkAgents: string;
+    openStudio: string;
+    filteredTitle: string;
+    filteredTitleNoQuery: string;
+    filteredDesc: string;
+    clearFilters: string;
+    loading: string;
+    untitled: string;
+    progressLabel: string;
+  };
+  project: {
+    backToProjects: string;
+    notFoundTitle: string;
+    notFoundDesc: string;
+    openFolder: string;
+    stop: string;
+    transcriptTab: string;
+    transcriptPending: string;
+    transcriptNone: string;
+    transcriptMeta: string;
+    transcriptCopy: string;
+    transcriptCopied: string;
+    transcriptLoadFailed: string;
+    transcriptInClip: string;
+  };
+  desktop: {
+    pageTitle: string;
+    pageSubtitle: string;
+    agentsTitle: string;
+    agentsDesc: string;
+    rescan: string;
+    scanning: string;
+    lastScan: string;
+    statusReady: string;
+    statusReadyGui: string;
+    statusNeedsLogin: string;
+    statusGuiOnly: string;
+    statusNotInstalled: string;
+    setDefault: string;
+    isDefault: string;
+    model: string;
+    customModel: string;
+    customModelPlaceholder: string;
+    video: string;
+    transcriptOnly: string;
+    unverified: string;
+    unverifiedHint: string;
+    version: string;
+    agentHintInstall: string;
+    agentHintLogin: string;
+    agentHintGui: string;
+    mcpTitle: string;
+    mcpDesc: string;
+    connect: string;
+    disconnect: string;
+    connected: string;
+    notDetected: string;
+    connectedToast: string;
+    disconnectedToast: string;
+    mcpManual: string;
+    mcpManualHint: string;
+    mcpCopy: string;
+    mcpCopied: string;
+    mcpUpdate: string;
+    mcpStale: string;
+    mcpLastUsed: string;
+    mcpNotUsed: string;
+    mcpClientsTitle: string;
+    updatedToast: string;
+    mcpAgentOption: string;
+    doctorTitle: string;
+    doctorDesc: string;
+    runDoctor: string;
+    checking: string;
+    checkOk: string;
+    checkWarning: string;
+    checkMissing: string;
+    checkError: string;
+    required: string;
+    optional: string;
+    disk: string;
+    dataDir: string;
+    secretBackend: string;
+    secretKeychain: string;
+    secretFile: string;
+    accountTitle: string;
+    accountDesc: string;
+    signedInAs: string;
+    notSignedIn: string;
+    processingTitle: string;
+    analysisMode: string;
+    analysisVideo: string;
+    analysisKeyframes: string;
+    whisperModel: string;
+    whisperModelLabels: Record<string, string>;
+    whisperLanguage: string;
+    subtitleLanguage: string;
+    subtitleLanguageSame: string;
+    subtitleLanguageHint: string;
+    languageAuto: string;
+    languageAutoHint: string;
+    aiTimeout: string;
+    maxJobs: string;
+    maxRenders: string;
+    restartHint: string;
+    ytCookies: string;
+    ytCookiesOff: string;
+    ytCookiesHint: string;
+    advancedTitle: string;
+    promptPack: string;
+    promptPackDesc: string;
+    telemetry: string;
+    telemetryDesc: string;
+    saved: string;
+    loadFailed: string;
+    agentLabel: string;
+    noAgent: string;
+    manageAgents: string;
+  };
+  publishing: {
+    title: string;
+    desc: string;
+    bufferTitle: string;
+    noAccounts: string;
+    accountLabel: string;
+    apiKey: string;
+    apiKeyHint: string;
+    addAccount: string;
+    checkingKey: string;
+    accountAdded: string;
+    removeAccount: string;
+    removeAccountTitle: string;
+    removeAccountDesc: string;
+    hostTitle: string;
+    hostActive: string;
+    hostNone: string;
+    provider: string;
+    secretKept: string;
+    publicUrl: string;
+    publicUrlHint: string;
+    saveHost: string;
+    testHost: string;
+    removeHost: string;
+    hostSaved: string;
+    hostRemoved: string;
+    dialogTitle: string;
+    dialogDesc: string;
+    loadingChannels: string;
+    noChannels: string;
+    noHost: string;
+    openSettings: string;
+    channels: string;
+    disconnected: string;
+    noVideo: string;
+    text: string;
+    when: string;
+    modeQueue: string;
+    modeNext: string;
+    modeNow: string;
+    modeCustom: string;
+    dueAt: string;
+    dueInvalid: string;
+    submit: string;
+    pickChannel: string;
+    submitting: string;
+    started: string;
+    last: string;
+    statusUploading: string;
+    statusPosting: string;
+    statusDone: string;
+    statusError: string;
+    refreshStatus: string;
+    viewPost: string;
   };
   upload: {
+    faceNotInstalled: string;
+    faceNotInstalledDesc: string;
+    openDoctor: string;
+    readyToProcess: string;
     pipelineConfig: string;
     newProject: string;
     pageTitle: string;
@@ -251,6 +504,9 @@ export interface Translations {
     toastSelectFile: string;
     toastUnsupportedExt: string;
     toastEnterUrl: string;
+    toastInvalidUrl: string;
+    toastCooldownWait: string;
+    cooldownButtonLabel: string;
     toastUploadSuccess: string;
     toastUploadDesc: string;
     toastUploadFailed: string;
@@ -349,6 +605,15 @@ export interface Translations {
     toastPublishDesc: string;
     toastPublishFailed: string;
     untitledProject: string;
+    jobFailedTitle: string;
+    jobLogsTitle: string;
+    openSettingsBtn: string;
+    tryNewProjectBtn: string;
+    retryJobBtn: string;
+    retryingJobBtn: string;
+    toastRetryStarted: string;
+    toastRetryFailed: string;
+    noClipSelectedHint: string;
   };
   settings: {
     badge: string;
@@ -650,6 +915,11 @@ const translations: Record<Locale, Translations> = {
       appearance: "Tampilan",
       switchLang: "Ganti ke Bahasa Inggris (Switch to English)",
       currentLang: "ID",
+      projects: "Proyek",
+      newProject: "Proyek Baru",
+      settings: "Pengaturan",
+      back: "Kembali",
+      signIn: "Masuk",
     },
     sidebar: {
       studio: "Studio",
@@ -664,8 +934,310 @@ const translations: Record<Locale, Translations> = {
       failed: "Gagal diproses",
       queued: "Antrean...",
       untitledVideo: "Video Tanpa Judul",
+      openMenu: "Buka menu navigasi",
+      closeMenu: "Tutup menu navigasi",
+      projects: "Proyek",
+      newClip: "Klip Baru",
+      guestTitle: "Mode tamu",
+      guestDesc: "Masuk untuk mulai membuat klip.",
+    },
+    gallery: {
+      pageTitle: "Proyek",
+      pageSubtitle:
+        "Semua video yang pernah Anda proses. Buka satu proyek untuk meninjau, merapikan, dan mengunduh klipnya.",
+      projectCount: "{count} proyek",
+      quickTitle: "Proyek Baru",
+      quickSubtitle:
+        "Taruh video atau tempel link, tulis arahan untuk AI, lalu proses dengan preset terakhir Anda.",
+      sourceLabel: "Video sumber",
+      urlPlaceholder: "Tempel link video (YouTube, TikTok, Google Drive)…",
+      dropPrompt: "atau tarik file MP4, MOV, MKV, atau WebM ke kotak ini",
+      dropActive: "Lepaskan untuk memakai video ini",
+      browse: "Pilih File",
+      removeSource: "Hapus pilihan video",
+      queryLabel: "Arahan untuk AI (opsional)",
+      queryPlaceholder:
+        "Contoh: cari 5 hook founder yang energik, di bawah 45 detik, dengan pelajaran yang jelas",
+      goToStudio: "Buka di Studio",
+      process: "Proses",
+      processing: "Memulai…",
+      processHint: "Preset terakhir: {preset}",
+      sourceRequired: "Pilih file video atau tempel link dulu.",
+      invalidUrl: "Link tidak valid. Gunakan alamat yang diawali http:// atau https://.",
+      unsupportedFile: "Format {ext} tidak didukung. Pakai MP4, MOV, M4V, MKV, atau WebM.",
+      processStarted: "Proyek dibuat. AI mulai menganalisis video.",
+      libraryLabel: "Pustaka proyek",
+      searchPlaceholder: "Cari judul, link, ringkasan, atau judul klip…",
+      searchLabel: "Cari proyek",
+      time: {
+        all: "Semua Waktu",
+        today: "Hari Ini",
+        yesterday: "Kemarin",
+        week: "Minggu Ini",
+        month: "Bulan Ini",
+        older: "Lebih Lama",
+      },
+      status: {
+        all: "Semua",
+        ready: "Siap",
+        processing: "Diproses",
+        failed: "Gagal",
+        pinned: "Disematkan",
+      },
+      state: {
+        ready: "Siap",
+        processing: "Diproses",
+        queued: "Antre",
+        failed: "Gagal",
+      },
+      pinnedGroup: "Disematkan",
+      sourceFilter: "Sumber",
+      sourceAll: "Semua Sumber",
+      sourceUpload: "File Lokal",
+      sourceUrl: "Link",
+      aspectFilter: "Rasio",
+      aspectAll: "Semua Rasio",
+      agentFilter: "Agen AI",
+      agentAll: "Semua Agen",
+      sortLabel: "Urutkan",
+      sort: {
+        updated: "Terakhir Diubah",
+        newest: "Terbaru Dibuat",
+        name: "Nama (A–Z)",
+        clips: "Klip Terbanyak",
+        score: "Skor Tertinggi",
+      },
+      viewGrid: "Tampilan kisi",
+      viewList: "Tampilan daftar",
+      clipCount: "{count} klip",
+      clipCountOne: "{count} klip",
+      topScore: "Top {score}",
+      noClipsYet: "Belum ada klip",
+      menuLabel: "Opsi proyek {name}",
+      openProject: "Buka Proyek",
+      pin: "Sematkan",
+      unpin: "Lepas Sematan",
+      retry: "Coba Lagi",
+      downloadAll: "Unduh Semua Klip",
+      openFolder: "Buka Folder",
+      stop: "Hentikan Proses",
+      delete: "Hapus Proyek",
+      deleteTitle: "Hapus proyek “{name}”?",
+      deleteDesc:
+        "Video sumber, semua klip, dan log proyek ini ikut terhapus dan tidak bisa dikembalikan.",
+      deleteConfirm: "Hapus Proyek",
+      deleted: "Proyek dihapus.",
+      retryStarted: "Proyek dilanjutkan dari tahap terakhir.",
+      stopped: "Proses dihentikan.",
+      exportDone: "File ZIP klip tersimpan.",
+      emptyTitle: "Belum ada proyek",
+      emptyDesc: "Mulai dari kotak Proyek Baru di atas. Begini alurnya:",
+      emptySteps: [
+        "Taruh video panjang atau tempel link-nya.",
+        "AI menandai momen yang layak dijadikan klip, lalu merender versi vertikalnya.",
+        "Tinjau, rapikan titik potong, lalu unduh atau jadwalkan posting.",
+      ],
+      checkAgents: "Cek Agen AI",
+      openStudio: "Buka Studio Lengkap",
+      filteredTitle: "Tidak ada proyek yang cocok dengan “{query}”",
+      filteredTitleNoQuery: "Tidak ada proyek yang cocok dengan filter ini",
+      filteredDesc: "Coba kata lain atau hapus filter yang aktif.",
+      clearFilters: "Hapus Filter",
+      loading: "Memuat proyek…",
+      untitled: "Video Tanpa Judul",
+      progressLabel: "{pct}% selesai",
+    },
+    project: {
+      backToProjects: "Semua Proyek",
+      notFoundTitle: "Proyek tidak ditemukan",
+      notFoundDesc: "Proyek ini mungkin sudah dihapus atau tautannya salah.",
+      openFolder: "Buka Folder",
+      stop: "Hentikan",
+      transcriptTab: "Transkrip",
+      transcriptPending: "Transkrip video muncul di sini setelah Whisper selesai.",
+      transcriptNone:
+        "Proyek ini tidak punya transkrip: videonya tanpa ucapan, atau dianalisis tanpa Whisper.",
+      transcriptMeta: "{words} kata · Whisper {model}",
+      transcriptCopy: "Salin",
+      transcriptCopied: "Transkrip disalin",
+      transcriptLoadFailed: "Transkrip tidak bisa dibaca.",
+      transcriptInClip: "Bagian klip terpilih",
+    },
+    desktop: {
+      pageTitle: "Pengaturan",
+      pageSubtitle: "Agen AI, pemeriksaan sistem, dan akun untuk aplikasi desktop.",
+      agentsTitle: "Agen AI Terpasang",
+      agentsDesc:
+        "Clipping Studio memakai alat AI yang sudah Anda pasang dan masuki di komputer ini, jadi tidak perlu kunci API.",
+      rescan: "Pindai Ulang",
+      scanning: "Memindai…",
+      lastScan: "Dipindai {time}",
+      statusReady: "Siap",
+      statusReadyGui: "Siap lewat aplikasi",
+      statusNeedsLogin: "Perlu masuk",
+      statusGuiOnly: "Aplikasi terdeteksi",
+      statusNotInstalled: "Belum terpasang",
+      setDefault: "Jadikan Bawaan",
+      isDefault: "Bawaan",
+      model: "Model",
+      customModel: "Model lain",
+      customModelPlaceholder: "ID model, misalnya sonnet",
+      video: "Bisa menonton video",
+      transcriptOnly: "Transkrip + gambar diam",
+      unverified: "Belum diuji",
+      unverifiedHint:
+        "Dukungan agen ini dibuat dari dokumentasinya dan belum diuji dengan instalasi nyata.",
+      version: "Versi {v}",
+      agentHintInstall: "Pasang {agent}, lalu jalankan {cmd} sekali di terminal untuk masuk.",
+      agentHintLogin:
+        "{agent} sudah terpasang, tapi belum masuk. Jalankan {cmd} di terminal, lalu masuk.",
+      agentHintGui:
+        "Aplikasi {app} terdeteksi. Klik Hubungkan di bagian MCP, lalu mulai analisis dari aplikasi itu.",
+      mcpTitle: "Aplikasi AI via MCP",
+      mcpDesc:
+        "Untuk Claude Desktop, Antigravity, atau Codex Desktop: hubungkan sekali, lalu minta aplikasi itu menganalisis proyek yang menunggu.",
+      connect: "Hubungkan",
+      disconnect: "Putuskan",
+      connected: "Terhubung",
+      notDetected: "Tidak terdeteksi",
+      connectedToast: "{app} terhubung. Buka ulang {app} agar perubahannya terbaca.",
+      disconnectedToast: "{app} sudah diputus dari Clipping Studio.",
+      mcpManual: "Isi manual untuk aplikasi lain",
+      mcpManualHint:
+        "Perintah ini untuk aplikasi AI lain yang mendukung MCP lewat stdio. ~ adalah folder rumah Anda.",
+      mcpCopy: "Salin",
+      mcpCopied: "Perintah disalin.",
+      mcpUpdate: "Perbarui",
+      mcpStale:
+        "Terhubung ke salinan lain Clipping Studio. Klik Perbarui agar {app} memakai aplikasi ini.",
+      mcpLastUsed: "Terhubung · terakhir dipakai {time}",
+      mcpNotUsed: "Terhubung · belum dipakai",
+      mcpClientsTitle: "Aplikasi yang pernah tersambung",
+      updatedToast: "{app} diperbarui. Buka ulang {app} agar perubahannya terbaca.",
+      mcpAgentOption: "Aplikasi AI (via MCP)",
+      doctorTitle: "Pemeriksaan Sistem",
+      doctorDesc: "Program pendukung yang dibutuhkan untuk mengolah video di komputer ini.",
+      runDoctor: "Periksa Ulang",
+      checking: "Memeriksa…",
+      checkOk: "Siap",
+      checkWarning: "Perlu perhatian",
+      checkMissing: "Belum ada",
+      checkError: "Galat",
+      required: "Wajib",
+      optional: "Opsional",
+      disk: "Ruang kosong {free} GB dari {total} GB",
+      dataDir: "Folder data",
+      secretBackend: "Penyimpanan kredensial",
+      secretKeychain: "Keychain sistem operasi",
+      secretFile: "File terenkripsi (keychain sistem tidak tersedia)",
+      accountTitle: "Akun",
+      accountDesc:
+        "Anda bisa melihat-lihat tanpa masuk. Membuat, memproses ulang, dan memposting klip perlu masuk.",
+      signedInAs: "Masuk sebagai {name}",
+      notSignedIn: "Belum masuk",
+      processingTitle: "Pemrosesan",
+      analysisMode: "Bahan untuk AI",
+      analysisVideo: "Video + transkrip (lebih akurat untuk agen yang bisa menonton video)",
+      analysisKeyframes: "Transkrip + gambar diam (lebih cepat dan hemat)",
+      whisperModel: "Model transkripsi",
+      whisperModelLabels: {
+        small: "Cepat, akurasi cukup (~490 MB)",
+        medium: "Seimbang (~1,5 GB)",
+        "large-v3-turbo": "Paling akurat, lebih lambat (~1,6 GB)",
+      },
+      whisperLanguage: "Bahasa video",
+      subtitleLanguage: "Bahasa subtitle",
+      subtitleLanguageSame: "Sama dengan bahasa video",
+      subtitleLanguageHint:
+        "Bahasa Inggris diterjemahkan Whisper langsung di komputer ini. Bahasa lain diterjemahkan agen AI baris demi baris dan memakai sedikit kuota agen.",
+      languageAuto: "Deteksi otomatis",
+      languageAutoHint:
+        "Whisper menebak bahasa dari 30 detik pertama. Pilih bahasanya kalau video dibuka dengan musik atau bahasa lain.",
+      aiTimeout: "Batas waktu AI (menit)",
+      maxJobs: "Proyek diproses bersamaan",
+      maxRenders: "Klip dirender bersamaan",
+      restartHint: "Berlaku setelah aplikasi dibuka ulang.",
+      ytCookies: "Cookies YouTube",
+      ytCookiesOff: "Tidak dipakai",
+      ytCookiesHint:
+        "Kalau YouTube meminta verifikasi bot, pilih browser tempat Anda masuk YouTube. Cookies dibaca langsung oleh yt-dlp dan tidak disimpan aplikasi.",
+      advancedTitle: "Lanjutan",
+      promptPack: "Izinkan ekspor prompt manual",
+      promptPackDesc:
+        "Untuk menyalin prompt ke chat AI di web lalu menempel JSON hasilnya. Nonaktif secara bawaan karena alur otomatis lebih andal.",
+      telemetry: "Kirim statistik instalasi",
+      telemetryDesc:
+        "Hanya ID instalasi, versi aplikasi, sistem operasi, dan ID akun. Tanpa video, judul, transkrip, atau kunci.",
+      saved: "Tersimpan",
+      loadFailed: "Gagal memuat: {error}",
+      agentLabel: "Agen AI",
+      noAgent: "Belum ada agen AI yang siap",
+      manageAgents: "Atur Agen",
+    },
+    publishing: {
+      title: "Publikasi",
+      desc: "Kirim klip ke media sosial lewat Buffer. Buffer mengambil video dari link publik, jadi klip diunggah dulu ke Cloudinary atau Cloudflare R2 milik Anda.",
+      bufferTitle: "Akun Buffer",
+      noAccounts: "Belum ada akun Buffer.",
+      accountLabel: "Nama akun (opsional)",
+      apiKey: "API key Buffer",
+      apiKeyHint:
+        "Buat API key di publish.buffer.com/settings/api. Key disimpan di keychain komputer ini, bukan di server.",
+      addAccount: "Tambah akun",
+      checkingKey: "Memeriksa key…",
+      accountAdded: "Akun “{label}” ditambahkan.",
+      removeAccount: "Hapus akun",
+      removeAccountTitle: "Hapus “{label}” dari aplikasi ini?",
+      removeAccountDesc:
+        "API key-nya dihapus dari keychain. Post yang sudah terjadwal di Buffer tetap ada.",
+      hostTitle: "Hosting video",
+      hostActive: "Dipakai sekarang: {name}",
+      hostNone: "Belum diatur. Klip tidak bisa diposting sebelum hosting video tersambung.",
+      provider: "Layanan",
+      secretKept: "Sudah tersimpan. Kosongkan kalau tidak diganti.",
+      publicUrl: "URL publik bucket",
+      publicUrlHint: "Alamat r2.dev atau domain sendiri, diawali https://",
+      saveHost: "Simpan & pakai",
+      testHost: "Tes koneksi",
+      removeHost: "Hapus kredensial",
+      hostSaved: "Hosting video disimpan.",
+      hostRemoved: "Kredensial dihapus.",
+      dialogTitle: "Posting “{title}”",
+      dialogDesc: "Video diunggah ke {host}, lalu Buffer mengirimnya ke channel yang Anda pilih.",
+      loadingChannels: "Memuat channel Buffer…",
+      noChannels:
+        "Belum ada channel yang bisa menerima video. Tambahkan akun Buffer di Pengaturan → Publikasi.",
+      noHost: "Hosting video belum diatur, jadi klip belum bisa diposting.",
+      openSettings: "Buka Pengaturan",
+      channels: "Channel",
+      disconnected: "terputus",
+      noVideo: "tidak menerima video",
+      text: "Teks posting",
+      when: "Waktu posting",
+      modeQueue: "Masuk antrean Buffer",
+      modeNext: "Paling depan di antrean",
+      modeNow: "Kirim sekarang",
+      modeCustom: "Pilih tanggal & jam",
+      dueAt: "Tanggal & jam",
+      dueInvalid: "Pilih tanggal & jam yang belum lewat.",
+      submit: "Posting ke {count} channel",
+      pickChannel: "Pilih channel dulu",
+      submitting: "Mengirim…",
+      started: "Klip sedang diunggah, lalu dikirim ke Buffer.",
+      last: "Posting terakhir",
+      statusUploading: "Mengunggah video… {pct}%",
+      statusPosting: "Mengirim ke Buffer…",
+      statusDone: "Terkirim ke Buffer",
+      statusError: "Gagal",
+      refreshStatus: "Perbarui status",
+      viewPost: "Lihat post",
     },
     upload: {
+      faceNotInstalled: "Belum terpasang",
+      faceNotInstalledDesc:
+        "Pelacak wajah belum terpasang di perangkat ini, jadi video dipotong di tengah.",
+      openDoctor: "Cek di Pengaturan",
+      readyToProcess: "Siap diproses",
       pipelineConfig: "Konfigurasi Pipeline",
       newProject: "Proyek Baru",
       pageTitle: "Unggah & Pengaturan Sumber Video",
@@ -675,8 +1247,8 @@ const translations: Record<Locale, Translations> = {
       hwAccelHint: "Mendukung render lokal cepat",
       step1: "1",
       step1Title: "Sumber Video Mentah",
-      tabFile: "Upload File Video",
-      tabUrl: "Link Video (YouTube)",
+      tabFile: "Unggah Video",
+      tabUrl: "Link Video",
       dropPrompt: "Tarik & letakkan video utama di sini",
       dropSub: "Format MP4, MOV, MKV, atau WebM didukung hingga resolusi 4K",
       browseFiles: "Pilih File dari Komputer",
@@ -721,7 +1293,8 @@ const translations: Record<Locale, Translations> = {
       bRollDesc: "Menghasilkan overlay visual relevan berdasarkan kata kunci topik pembicaraan",
       audioPacing: "Optimasi Audio & Dialog",
       removeSilence: "Pemotongan Jeda Hening & Kata Pengisi",
-      removeSilenceDesc: "Memotong jeda diam > 0.4 detik dan membersihkan keraguan vokal ('uh', 'um')",
+      removeSilenceDesc:
+        "Memotong jeda diam > 0.4 detik dan membersihkan keraguan vokal ('uh', 'um')",
       viralityThreshold: "Ambang Batas Keyakinan Viralitas AI",
       viralityMinimum: "{pct}% Minimum",
       viralityDesc: "Hanya mengekstrak segmen dengan skor hook di persentil {pct}% teratas.",
@@ -730,7 +1303,7 @@ const translations: Record<Locale, Translations> = {
       viralityStrict: "Ketat",
       targetPlatform: "Platform Target & Rasio Aspek",
       smartReframe: "Smart Reframe",
-      autoFaceLock: "Auto Face Lock",
+      autoFaceLock: "Kunci Wajah Otomatis",
       step3: "3",
       step3Title: "Tujuan Klip & Instruksi Khusus",
       clipObjective: "Pacing & Gaya Konten",
@@ -748,7 +1321,7 @@ const translations: Record<Locale, Translations> = {
       viewQueue: "Antrean Klip",
       summaryTitle: "Ringkasan Produksi Otomatis",
       presetPrefix: "Preset",
-      facialTrackingOn: "Face Tracking AKTIF",
+      facialTrackingOn: "Pelacakan Wajah AKTIF",
       durationLabel: "Durasi",
       clipSingular: "klip",
       clipPlural: "klip",
@@ -760,6 +1333,10 @@ const translations: Record<Locale, Translations> = {
       toastSelectFile: "Pilih berkas video terlebih dahulu.",
       toastUnsupportedExt: "Format berkas {ext} tidak didukung. Gunakan MP4, MOV, MKV, atau WebM.",
       toastEnterUrl: "Masukkan link video yang valid.",
+      toastInvalidUrl:
+        "URL tidak valid. Gunakan tautan lengkap yang diawali http:// atau https://.",
+      toastCooldownWait: "Tunggu {seconds} detik sebelum membuat proyek video baru.",
+      cooldownButtonLabel: "Tunggu {seconds} dtk",
       toastUploadSuccess: "Video berhasil diunggah!",
       toastUploadDesc: "Proyek #{id} sedang dianalisis oleh AI.",
       toastUploadFailed: "Gagal memulai pemrosesan video.",
@@ -767,7 +1344,7 @@ const translations: Record<Locale, Translations> = {
         "9:16": {
           title: "TikTok / Shorts / Reels",
           size: "Vertikal 1080x1920",
-          note: "Auto Face Lock",
+          note: "Kunci Wajah Otomatis",
           label: "9:16 Vertikal TikTok",
         },
         "16:9": {
@@ -907,6 +1484,15 @@ const translations: Record<Locale, Translations> = {
       toastPublishDesc: "Klip dikirim ke media sosial melalui Buffer.",
       toastPublishFailed: "Gagal mengirim ke Buffer.",
       untitledProject: "Proyek #{id}",
+      jobFailedTitle: "Pemrosesan Video Gagal",
+      jobLogsTitle: "Log Proses Terakhir",
+      openSettingsBtn: "Periksa Pengaturan & Kunci API",
+      tryNewProjectBtn: "Coba Proyek Baru",
+      retryJobBtn: "Coba Lagi dari Tahap Terakhir",
+      retryingJobBtn: "Memulai Ulang...",
+      toastRetryStarted: "Proyek dilanjutkan dari tahap terakhir.",
+      toastRetryFailed: "Gagal mengulang proyek.",
+      noClipSelectedHint: "Pilih atau tunggu klip dibuat untuk menyesuaikan pengaturan.",
     },
     settings: {
       badge: "Preferensi Sistem",
@@ -964,8 +1550,7 @@ const translations: Record<Locale, Translations> = {
         "Saat menggunakan kredensial API Anda sendiri, seluruh frame video dan momen transkrip dievaluasi langsung tanpa penyimpanan data oleh penyedia AI.",
       pipeline: "Pengaturan Pipeline",
       pipelineTitle: "Aturan Pipeline & Default Render",
-      pipelineSubtitle:
-        "Konfigurasi resolusi default, transkripsi audio, dan subtitle otomatis.",
+      pipelineSubtitle: "Konfigurasi resolusi default, transkripsi audio, dan subtitle otomatis.",
       defaultResolution: "Resolusi Default",
       defaultResolutionSub: "Dimensi standar untuk ekspor klip vertikal & persegi.",
       audioEngine: "Mesin Audio & Transkripsi",
@@ -977,8 +1562,7 @@ const translations: Record<Locale, Translations> = {
         "Sematkan subtitle beranimasi dengan penyorotan kata aktif pada setiap klip.",
       autoCaptionsHint: "Menggunakan timestamp per kata hasil transkrip Whisper.",
       cloudStorage: "Penyimpanan Media Cloud",
-      cloudStorageSub:
-        "Simpan file klip sementara untuk dibagikan atau dikirim ke media sosial.",
+      cloudStorageSub: "Simpan file klip sementara untuk dibagikan atau dikirim ke media sosial.",
       storageProvider: "Penyedia Penyimpanan",
       localStorage: "Penyimpanan Lokal (Default)",
       standardStorageInfo:
@@ -986,8 +1570,7 @@ const translations: Record<Locale, Translations> = {
       customRetentionHint:
         "Berkas yang lebih lama dari masa simpan ini akan dihapus dari penyimpanan {provider} Anda.",
       retentionPeriod: "Masa Simpan File Klip",
-      retentionSub:
-        "Batas waktu penyimpanan sebelum berkas render klip otomatis dibersihkan.",
+      retentionSub: "Batas waktu penyimpanan sebelum berkas render klip otomatis dibersihkan.",
       socialBuffer: "Penerbitan Media Sosial (Buffer)",
       socialBufferSub:
         "Jadwalkan atau unggah klip langsung ke Instagram Reels, TikTok, YouTube Shorts.",
@@ -1018,8 +1601,7 @@ const translations: Record<Locale, Translations> = {
         removeKey: "Hapus Kunci",
         replaceKey: "Kunci baru akan menggantikan kunci tersimpan.",
         detectKey: "Digunakan untuk deteksi hook klip dengan AI.",
-        storedEncrypted:
-          "Disimpan terenkripsi. Hanya 4 karakter terakhir yang ditampilkan.",
+        storedEncrypted: "Disimpan terenkripsi. Hanya 4 karakter terakhir yang ditampilkan.",
         pastePrompt: "Tempel kunci API Anda.",
       },
       changePassword: {
@@ -1221,6 +1803,11 @@ const translations: Record<Locale, Translations> = {
       appearance: "Appearance",
       switchLang: "Ubah ke Bahasa Indonesia (Switch to Indonesian)",
       currentLang: "EN",
+      projects: "Projects",
+      newProject: "New Project",
+      settings: "Settings",
+      back: "Back",
+      signIn: "Sign In",
     },
     sidebar: {
       studio: "Studio",
@@ -1235,8 +1822,308 @@ const translations: Record<Locale, Translations> = {
       failed: "Processing failed",
       queued: "Queued...",
       untitledVideo: "Untitled Video",
+      openMenu: "Open navigation menu",
+      closeMenu: "Close navigation menu",
+      projects: "Projects",
+      newClip: "New Clip",
+      guestTitle: "Guest mode",
+      guestDesc: "Sign in to start creating clips.",
+    },
+    gallery: {
+      pageTitle: "Projects",
+      pageSubtitle:
+        "Every video you've processed. Open a project to review, trim, and download its clips.",
+      projectCount: "{count} projects",
+      quickTitle: "New Project",
+      quickSubtitle:
+        "Drop a video or paste a link, tell the AI what to look for, then process with your last preset.",
+      sourceLabel: "Source video",
+      urlPlaceholder: "Paste a video link (YouTube, TikTok, Google Drive)…",
+      dropPrompt: "or drag an MP4, MOV, MKV, or WebM file onto this box",
+      dropActive: "Drop to use this video",
+      browse: "Choose File",
+      removeSource: "Remove selected video",
+      queryLabel: "Instructions for the AI (optional)",
+      queryPlaceholder: "e.g. Find 5 energetic founder hooks under 45s with clear takeaways",
+      goToStudio: "Open in Studio",
+      process: "Process",
+      processing: "Starting…",
+      processHint: "Last preset: {preset}",
+      sourceRequired: "Choose a video file or paste a link first.",
+      invalidUrl: "That link isn't valid. Use an address that starts with http:// or https://.",
+      unsupportedFile: "{ext} isn't supported. Use MP4, MOV, M4V, MKV, or WebM.",
+      processStarted: "Project created. The AI is analyzing the video.",
+      libraryLabel: "Project library",
+      searchPlaceholder: "Search titles, links, summaries, or clip titles…",
+      searchLabel: "Search projects",
+      time: {
+        all: "All Time",
+        today: "Today",
+        yesterday: "Yesterday",
+        week: "This Week",
+        month: "This Month",
+        older: "Older",
+      },
+      status: {
+        all: "All",
+        ready: "Ready",
+        processing: "Processing",
+        failed: "Failed",
+        pinned: "Pinned",
+      },
+      state: {
+        ready: "Ready",
+        processing: "Processing",
+        queued: "Queued",
+        failed: "Failed",
+      },
+      pinnedGroup: "Pinned",
+      sourceFilter: "Source",
+      sourceAll: "All Sources",
+      sourceUpload: "Local File",
+      sourceUrl: "Link",
+      aspectFilter: "Aspect",
+      aspectAll: "All Aspects",
+      agentFilter: "AI Agent",
+      agentAll: "All Agents",
+      sortLabel: "Sort",
+      sort: {
+        updated: "Recently Updated",
+        newest: "Newest",
+        name: "Name (A–Z)",
+        clips: "Most Clips",
+        score: "Highest Score",
+      },
+      viewGrid: "Grid view",
+      viewList: "List view",
+      clipCount: "{count} clips",
+      clipCountOne: "{count} clip",
+      topScore: "Top {score}",
+      noClipsYet: "No clips yet",
+      menuLabel: "Options for {name}",
+      openProject: "Go to Project",
+      pin: "Pin",
+      unpin: "Unpin",
+      retry: "Retry",
+      downloadAll: "Download All Clips",
+      openFolder: "Open Folder",
+      stop: "Stop Processing",
+      delete: "Delete Project",
+      deleteTitle: "Delete “{name}”?",
+      deleteDesc:
+        "The source video, all clips, and this project's logs are deleted and can't be restored.",
+      deleteConfirm: "Delete Project",
+      deleted: "Project deleted.",
+      retryStarted: "Resuming from the last finished stage.",
+      stopped: "Processing stopped.",
+      exportDone: "Clip ZIP saved.",
+      emptyTitle: "No projects yet",
+      emptyDesc: "Start from the New Project box above. Here's how it works:",
+      emptySteps: [
+        "Drop a long video or paste its link.",
+        "The AI flags clip-worthy moments, then renders vertical versions.",
+        "Review, fine-tune the cut points, then download or schedule posts.",
+      ],
+      checkAgents: "Check AI Agents",
+      openStudio: "Open Full Studio",
+      filteredTitle: "No projects match “{query}”",
+      filteredTitleNoQuery: "No projects match these filters",
+      filteredDesc: "Try another search or clear the active filters.",
+      clearFilters: "Clear Filters",
+      loading: "Loading projects…",
+      untitled: "Untitled Video",
+      progressLabel: "{pct}% done",
+    },
+    project: {
+      backToProjects: "All Projects",
+      notFoundTitle: "Project not found",
+      notFoundDesc: "It may have been deleted, or the link is wrong.",
+      openFolder: "Open Folder",
+      stop: "Stop",
+      transcriptTab: "Transcript",
+      transcriptPending: "The video's transcript appears here when Whisper finishes.",
+      transcriptNone:
+        "This project has no transcript: the video has no speech, or it was analysed without Whisper.",
+      transcriptMeta: "{words} words · Whisper {model}",
+      transcriptCopy: "Copy",
+      transcriptCopied: "Transcript copied",
+      transcriptLoadFailed: "The transcript could not be read.",
+      transcriptInClip: "Part of the selected clip",
+    },
+    desktop: {
+      pageTitle: "Settings",
+      pageSubtitle: "AI agents, system checks, and your account for the desktop app.",
+      agentsTitle: "Installed AI Agents",
+      agentsDesc:
+        "Clipping Studio uses the AI tools you already installed and signed in to on this computer, so no API key is needed.",
+      rescan: "Scan Again",
+      scanning: "Scanning…",
+      lastScan: "Scanned {time}",
+      statusReady: "Ready",
+      statusReadyGui: "Ready via app",
+      statusNeedsLogin: "Needs sign-in",
+      statusGuiOnly: "App detected",
+      statusNotInstalled: "Not installed",
+      setDefault: "Make Default",
+      isDefault: "Default",
+      model: "Model",
+      customModel: "Other model",
+      customModelPlaceholder: "Model ID, for example sonnet",
+      video: "Can watch video",
+      transcriptOnly: "Transcript + still frames",
+      unverified: "Not tested",
+      unverifiedHint:
+        "Support for this agent follows its documentation and has not been tested with a real install.",
+      version: "Version {v}",
+      agentHintInstall: "Install {agent}, then run {cmd} once in a terminal to sign in.",
+      agentHintLogin:
+        "{agent} is installed but not signed in. Run {cmd} in a terminal and sign in.",
+      agentHintGui:
+        "{app} is installed. Click Connect in the MCP section, then start the analysis from that app.",
+      mcpTitle: "AI Apps via MCP",
+      mcpDesc:
+        "For Claude Desktop, Antigravity, or Codex Desktop: connect once, then ask that app to analyze the waiting project.",
+      connect: "Connect",
+      disconnect: "Disconnect",
+      connected: "Connected",
+      notDetected: "Not detected",
+      connectedToast: "{app} connected. Restart {app} so it picks up the change.",
+      disconnectedToast: "{app} is disconnected from Clipping Studio.",
+      mcpManual: "Manual setup for other apps",
+      mcpManualHint:
+        "This command is for other AI apps that support MCP over stdio. ~ is your home folder.",
+      mcpCopy: "Copy",
+      mcpCopied: "Command copied.",
+      mcpUpdate: "Update",
+      mcpStale:
+        "Connected to another copy of Clipping Studio. Click Update so {app} uses this one.",
+      mcpLastUsed: "Connected · last used {time}",
+      mcpNotUsed: "Connected · not used yet",
+      mcpClientsTitle: "Apps that connected",
+      updatedToast: "{app} updated. Restart {app} so it picks up the change.",
+      mcpAgentOption: "AI app (via MCP)",
+      doctorTitle: "System Check",
+      doctorDesc: "Helper programs this computer needs to process video.",
+      runDoctor: "Check Again",
+      checking: "Checking…",
+      checkOk: "Ready",
+      checkWarning: "Needs attention",
+      checkMissing: "Missing",
+      checkError: "Error",
+      required: "Required",
+      optional: "Optional",
+      disk: "{free} GB free of {total} GB",
+      dataDir: "Data folder",
+      secretBackend: "Credential storage",
+      secretKeychain: "Operating system keychain",
+      secretFile: "Encrypted file (system keychain unavailable)",
+      accountTitle: "Account",
+      accountDesc:
+        "You can look around without signing in. Creating, reprocessing, and posting clips need an account.",
+      signedInAs: "Signed in as {name}",
+      notSignedIn: "Not signed in",
+      processingTitle: "Processing",
+      analysisMode: "What the AI receives",
+      analysisVideo: "Video + transcript (more accurate for agents that can watch video)",
+      analysisKeyframes: "Transcript + still frames (faster, uses less quota)",
+      whisperModel: "Transcription model",
+      whisperModelLabels: {
+        small: "Fast, decent accuracy (~490 MB)",
+        medium: "Balanced (~1.5 GB)",
+        "large-v3-turbo": "Most accurate, slower (~1.6 GB)",
+      },
+      whisperLanguage: "Video language",
+      subtitleLanguage: "Subtitle language",
+      subtitleLanguageSame: "Same as the video",
+      subtitleLanguageHint:
+        "English is translated by Whisper on this computer. Other languages are translated line by line by your AI agent, which uses a little agent quota.",
+      languageAuto: "Detect automatically",
+      languageAutoHint:
+        "Whisper guesses the language from the first 30 seconds. Pick it yourself if the video opens with music or another language.",
+      aiTimeout: "AI time limit (minutes)",
+      maxJobs: "Projects processed at once",
+      maxRenders: "Clips rendered at once",
+      restartHint: "Takes effect after the app restarts.",
+      ytCookies: "YouTube cookies",
+      ytCookiesOff: "Off",
+      ytCookiesHint:
+        "If YouTube asks for bot verification, pick the browser where you are signed in to YouTube. yt-dlp reads the cookies directly; the app does not store them.",
+      advancedTitle: "Advanced",
+      promptPack: "Allow manual prompt export",
+      promptPackDesc:
+        "Copy the prompt into a web AI chat and paste back the JSON it returns. Off by default because the automatic flow is more reliable.",
+      telemetry: "Send install statistics",
+      telemetryDesc:
+        "Only an install ID, app version, operating system, and account ID. No videos, titles, transcripts, or keys.",
+      saved: "Saved",
+      loadFailed: "Could not load: {error}",
+      agentLabel: "AI agent",
+      noAgent: "No AI agent is ready yet",
+      manageAgents: "Manage Agents",
+    },
+    publishing: {
+      title: "Publishing",
+      desc: "Post clips to social media through Buffer. Buffer fetches videos from a public link, so clips are uploaded to your own Cloudinary or Cloudflare R2 first.",
+      bufferTitle: "Buffer accounts",
+      noAccounts: "No Buffer accounts yet.",
+      accountLabel: "Account name (optional)",
+      apiKey: "Buffer API key",
+      apiKeyHint:
+        "Create an API key at publish.buffer.com/settings/api. It is stored in this computer's keychain, not on a server.",
+      addAccount: "Add account",
+      checkingKey: "Checking key…",
+      accountAdded: "Added “{label}”.",
+      removeAccount: "Remove account",
+      removeAccountTitle: "Remove “{label}” from this app?",
+      removeAccountDesc:
+        "Its API key is deleted from the keychain. Posts already scheduled in Buffer stay there.",
+      hostTitle: "Video hosting",
+      hostActive: "In use: {name}",
+      hostNone: "Not set up. Clips can't be posted until a video host is connected.",
+      provider: "Service",
+      secretKept: "Saved. Leave empty to keep it.",
+      publicUrl: "Bucket public URL",
+      publicUrlHint: "The r2.dev address or your own domain, starting with https://",
+      saveHost: "Save & use",
+      testHost: "Test connection",
+      removeHost: "Remove credentials",
+      hostSaved: "Video hosting saved.",
+      hostRemoved: "Credentials removed.",
+      dialogTitle: "Post “{title}”",
+      dialogDesc: "The video is uploaded to {host}, then Buffer sends it to the channels you pick.",
+      loadingChannels: "Loading Buffer channels…",
+      noChannels: "No channel can take videos yet. Add a Buffer account in Settings → Publishing.",
+      noHost: "No video host is set up, so clips can't be posted yet.",
+      openSettings: "Open Settings",
+      channels: "Channels",
+      disconnected: "disconnected",
+      noVideo: "no video posts",
+      text: "Post text",
+      when: "When to post",
+      modeQueue: "Add to the Buffer queue",
+      modeNext: "Top of the queue",
+      modeNow: "Post now",
+      modeCustom: "Pick a date & time",
+      dueAt: "Date & time",
+      dueInvalid: "Pick a date and time in the future.",
+      submit: "Post to {count} channel(s)",
+      pickChannel: "Pick a channel first",
+      submitting: "Sending…",
+      started: "Uploading the clip, then sending it to Buffer.",
+      last: "Last post",
+      statusUploading: "Uploading video… {pct}%",
+      statusPosting: "Sending to Buffer…",
+      statusDone: "Sent to Buffer",
+      statusError: "Failed",
+      refreshStatus: "Refresh status",
+      viewPost: "View post",
     },
     upload: {
+      faceNotInstalled: "Not installed",
+      faceNotInstalledDesc:
+        "The face tracker isn't installed on this device, so videos are center-cropped.",
+      openDoctor: "Check in Settings",
+      readyToProcess: "Ready to process",
       pipelineConfig: "Pipeline Config",
       newProject: "New Project",
       pageTitle: "Upload & Source Video Setup",
@@ -1246,8 +2133,8 @@ const translations: Record<Locale, Translations> = {
       hwAccelHint: "Hardware-accelerated local rendering available",
       step1: "1",
       step1Title: "Raw Video Source",
-      tabFile: "Upload Video File",
-      tabUrl: "Video Link (YouTube)",
+      tabFile: "Upload Video",
+      tabUrl: "Video Link",
       dropPrompt: "Drag & drop master video here",
       dropSub: "MP4, MOV, MKV, or WebM supported up to 4K resolution",
       browseFiles: "browse files",
@@ -1331,6 +2218,9 @@ const translations: Record<Locale, Translations> = {
       toastSelectFile: "Select a video file first.",
       toastUnsupportedExt: "File format {ext} is not supported. Use MP4, MOV, MKV, or WebM.",
       toastEnterUrl: "Enter a valid video URL.",
+      toastInvalidUrl: "Invalid URL. Enter a full link starting with http:// or https://.",
+      toastCooldownWait: "Wait {seconds}s before creating a new video project.",
+      cooldownButtonLabel: "Wait {seconds}s",
       toastUploadSuccess: "Video uploaded!",
       toastUploadDesc: "Project #{id} is now being analyzed by AI.",
       toastUploadFailed: "Failed to start video processing.",
@@ -1478,6 +2368,15 @@ const translations: Record<Locale, Translations> = {
       toastPublishDesc: "Clip sent to social channels via Buffer.",
       toastPublishFailed: "Failed to publish to Buffer.",
       untitledProject: "Project #{id}",
+      jobFailedTitle: "Video Processing Failed",
+      jobLogsTitle: "Recent Process Logs",
+      openSettingsBtn: "Check Settings & API Key",
+      tryNewProjectBtn: "Start New Project",
+      retryJobBtn: "Retry from Last Stage",
+      retryingJobBtn: "Retrying...",
+      toastRetryStarted: "Resuming project from the last completed stage.",
+      toastRetryFailed: "Failed to retry project.",
+      noClipSelectedHint: "Select or wait for a clip to customize these options.",
     },
     settings: {
       badge: "System Preferences",
@@ -1540,16 +2439,13 @@ const translations: Record<Locale, Translations> = {
       defaultResolution: "Default Resolution",
       defaultResolutionSub: "Standard canvas dimension for vertical & square exports.",
       audioEngine: "Audio & Transcription Engine",
-      audioEngineSub:
-        "Local Whisper model to detect speech and generate timed subtitles.",
+      audioEngineSub: "Local Whisper model to detect speech and generate timed subtitles.",
       whisperModel: "Whisper Model",
       autoCaptions: "Auto-Captions (Hormozi Style)",
-      autoCaptionsSub:
-        "Burn animated word-by-word highlighted captions onto each clip.",
+      autoCaptionsSub: "Burn animated word-by-word highlighted captions onto each clip.",
       autoCaptionsHint: "Uses word-level timestamp boundaries derived from Whisper transcripts.",
       cloudStorage: "Cloud Media Storage",
-      cloudStorageSub:
-        "Store temporary clip assets for sharing or social publishing.",
+      cloudStorageSub: "Store temporary clip assets for sharing or social publishing.",
       storageProvider: "Storage Provider",
       localStorage: "Local Storage (Default)",
       standardStorageInfo:
@@ -1557,8 +2453,7 @@ const translations: Record<Locale, Translations> = {
       customRetentionHint:
         "Files older than this retention window are deleted from your {provider} storage.",
       retentionPeriod: "Clip Retention Period",
-      retentionSub:
-        "How long generated clips remain before automatic cleanup.",
+      retentionSub: "How long generated clips remain before automatic cleanup.",
       socialBuffer: "Social Publishing (Buffer)",
       socialBufferSub:
         "Schedule or publish clips directly to Instagram Reels, TikTok, YouTube Shorts.",
@@ -1589,8 +2484,7 @@ const translations: Record<Locale, Translations> = {
         removeKey: "Remove key",
         replaceKey: "The new key replaces your saved key.",
         detectKey: "Used for hook detection with AI.",
-        storedEncrypted:
-          "Stored encrypted. Only the last 4 characters are shown after saving.",
+        storedEncrypted: "Stored encrypted. Only the last 4 characters are shown after saving.",
         pastePrompt: "Paste your API key.",
       },
       changePassword: {

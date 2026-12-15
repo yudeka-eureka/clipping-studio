@@ -15,7 +15,9 @@ describe("App routing", () => {
   });
 
   it("describes the landing page without promising publishing outcomes", () => {
-    const head = LandingRoute.options.head?.({} as never) as { meta?: Array<Record<string, string>> };
+    const head = LandingRoute.options.head?.({} as never) as {
+      meta?: Array<Record<string, string>>;
+    };
     const title = head.meta?.find((meta) => meta.title)?.title;
     const description = head.meta?.find((meta) => meta.name === "description")?.content;
 
@@ -30,10 +32,15 @@ describe("App routing", () => {
     expect(matches.some((m) => m.routeId === "/app" || m.routeId === "/app/")).toBe(true);
   });
 
-  it("matches a page for /app/clips", () => {
+  it("matches the projects gallery for /app/clips", () => {
     const matches = router.matchRoutes("/app/clips");
-    expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
-    expect(matches.some((m) => m.routeId === "/app/clips")).toBe(true);
+    expect(matches.at(-1)?.routeId).toBe("/app/clips/");
+  });
+
+  it("matches a single project for /app/clips/$id", () => {
+    const matches = router.matchRoutes("/app/clips/20261204-080058-b5950c");
+    expect(matches.at(-1)?.routeId).toBe("/app/clips/$id");
+    expect(matches.at(-1)?.params).toMatchObject({ id: "20261204-080058-b5950c" });
   });
 
   it("matches a page for /app/settings", () => {

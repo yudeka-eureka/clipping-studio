@@ -1,7 +1,7 @@
 """Model SQLAlchemy deklaratif untuk database Clipping Studio.
 
 Menyediakan Base metadata untuk Alembic migrasi dan autogenerate,
-serta representasi ORM untuk tabel users dan model_keys.
+serta representasi ORM untuk tabel users, model_keys, dan desktop_installs.
 """
 from __future__ import annotations
 
@@ -69,3 +69,26 @@ class ModelKey(Base):
 
     def __repr__(self) -> str:
         return f"<ModelKey id={self.id} user_id={self.user_id} type={self.type!r} provider={self.provider!r}>"
+
+
+class DesktopInstall(Base):
+    """Satu instalasi aplikasi desktop (heartbeat non-sensitif, tanpa IP, path, atau isi video)."""
+
+    __tablename__ = "desktop_installs"
+
+    install_id = Column(String(36), primary_key=True)
+    app_version = Column(String(32), nullable=False)
+    os = Column(String(16), nullable=False)
+    arch = Column(String(16), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    pings = Column(Integer, nullable=False, server_default=text("1"))
+    first_seen = Column(TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    last_seen = Column(TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+    __table_args__ = (
+        Index("idx_desktop_last_seen", "last_seen"),
+        Index("idx_desktop_user", "user_id"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<DesktopInstall {self.install_id} {self.os}/{self.arch} v{self.app_version}>"

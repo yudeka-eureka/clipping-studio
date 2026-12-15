@@ -85,8 +85,8 @@
 }
 
 .landing-page .wordmark-badge svg {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
 }
 
 .landing-page .wordmark-text {
@@ -232,12 +232,12 @@
 
 .landing-page .hero {
   display: grid;
-  grid-template-columns: 0.86fr 1.14fr;
-  gap: 42px;
-  min-height: 690px;
+  grid-template-columns: 0.82fr 1.18fr;
+  gap: 36px;
+  min-height: 640px;
   align-items: center;
-  padding-top: 72px;
-  padding-bottom: 74px;
+  padding-top: 56px;
+  padding-bottom: 64px;
 }
 
 .landing-page .hero-copy {
@@ -338,7 +338,7 @@
 .landing-page .hero-visual {
   min-width: 0;
   position: relative;
-  padding: 45px 0 52px 25px;
+  padding: 24px 0 36px 12px;
 }
 
 .landing-page .hero-screenshot {
@@ -346,10 +346,9 @@
   position: relative;
   z-index: 2;
   overflow: hidden;
-  aspect-ratio: 2 / 1;
   border: 1px solid rgba(73, 69, 81, 0.18);
   border-radius: 18px;
-  background: #ffffff;
+  background: #fef7ff;
   box-shadow: 0 24px 60px rgba(73, 69, 81, 0.18);
   transform: perspective(1200px) rotateY(-4deg) rotateX(1deg);
 }
@@ -357,9 +356,7 @@
 .landing-page .hero-screenshot img {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
+  height: auto;
 }
 
 .landing-page .visual-glow {
@@ -1517,9 +1514,11 @@
   }
   .landing-page .menu-toggle {
     display: grid;
+    place-content: center;
+    justify-items: center;
     gap: 5px;
-    width: 38px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     padding: 9px;
     border: 1px solid rgba(73, 69, 81, 0.28);
     border-radius: 9px;
@@ -1570,12 +1569,11 @@
     gap: 18px;
   }
   .landing-page .hero-visual {
-    padding-top: 30px;
+    padding: 24px 0 28px;
   }
   .landing-page .hero-screenshot {
-    width: min(100%, 280px);
+    width: min(100%, 340px);
     margin: 0 auto;
-    aspect-ratio: 0.42;
     transform: none;
   }
   .landing-page .window-card {

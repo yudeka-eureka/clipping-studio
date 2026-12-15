@@ -812,3 +812,45 @@ def get_user_buffer_key(user_id: int) -> str:
     return ""
 
 
+
+
+# ---------- Desktop heartbeat ----------
+
+def record_desktop_heartbeat(install_id: str, app_version: str, os_name: str, arch: str,
+                             user_id: int | None) -> None:
+    """Catat (atau perbarui) satu instalasi desktop. Tanpa IP, path, judul video, atau kredensial.
+
+    user_id hanya ditimpa kalau ada; instalasi yang keluar akun tetap terhitung milik akun terakhir.
+    """
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO desktop_installs (install_id, app_version, os, arch, user_id)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON DUPLICATE KEY UPDATE
+                     app_version = VALUES(app_version), os = VALUES(os), arch = VALUES(arch),
+                     user_id = COALESCE(VALUES(user_id), user_id),
+                     pings = pings + 1, last_seen = CURRENT_TIMESTAMP""",
+                (install_id, app_version, os_name, arch, user_id),
+            )
+    finally:
+        conn.close()
+
+
+def desktop_install_counts(active_days: int = 30) -> dict[str, int]:
+    """Jumlah instalasi desktop: total, aktif dalam `active_days` hari, dan yang tertaut akun."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT COUNT(*) AS total,
+                          COALESCE(SUM(last_seen >= NOW() - INTERVAL %s DAY), 0) AS active,
+                          COALESCE(SUM(user_id IS NOT NULL), 0) AS linked
+                   FROM desktop_installs""",
+                (int(active_days),),
+            )
+            row = cur.fetchone() or {}
+    finally:
+        conn.close()
+    return {k: int(row.get(k) or 0) for k in ("total", "active", "linked")}

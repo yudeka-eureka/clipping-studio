@@ -15,8 +15,9 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ClipsRouteImport } from './routes/clips'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AppIndexRouteImport } from './routes/app/index'
-import { Route as AppClipsRouteImport } from './routes/app/clips'
 import { Route as AppSettingsRouteImport } from './routes/app/settings'
+import { Route as AppClipsIndexRouteImport } from './routes/app/clips/index'
+import { Route as AppClipsIdRouteImport } from './routes/app/clips/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -48,14 +49,19 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppClipsRoute = AppClipsRouteImport.update({
-  id: '/clips',
-  path: '/clips',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppClipsIndexRoute = AppClipsIndexRouteImport.update({
+  id: '/clips/',
+  path: '/clips/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppClipsIdRoute = AppClipsIdRouteImport.update({
+  id: '/clips/$id',
+  path: '/clips/$id',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -65,18 +71,20 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/clips': typeof ClipsRoute
   '/settings': typeof SettingsRoute
-  '/app/clips': typeof AppClipsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/': typeof AppIndexRoute
+  '/app/clips/$id': typeof AppClipsIdRoute
+  '/app/clips/': typeof AppClipsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/clips': typeof ClipsRoute
   '/settings': typeof SettingsRoute
-  '/app/clips': typeof AppClipsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app': typeof AppIndexRoute
+  '/app/clips/$id': typeof AppClipsIdRoute
+  '/app/clips': typeof AppClipsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,9 +93,10 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/clips': typeof ClipsRoute
   '/settings': typeof SettingsRoute
-  '/app/clips': typeof AppClipsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/': typeof AppIndexRoute
+  '/app/clips/$id': typeof AppClipsIdRoute
+  '/app/clips/': typeof AppClipsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,18 +106,20 @@ export interface FileRouteTypes {
     | '/auth'
     | '/clips'
     | '/settings'
-    | '/app/clips'
     | '/app/settings'
     | '/app/'
+    | '/app/clips/$id'
+    | '/app/clips/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/clips'
     | '/settings'
-    | '/app/clips'
     | '/app/settings'
     | '/app'
+    | '/app/clips/$id'
+    | '/app/clips'
   id:
     | '__root__'
     | '/'
@@ -116,9 +127,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/clips'
     | '/settings'
-    | '/app/clips'
     | '/app/settings'
     | '/app/'
+    | '/app/clips/$id'
+    | '/app/clips/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -173,13 +185,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/clips': {
-      id: '/app/clips'
-      path: '/clips'
-      fullPath: '/app/clips'
-      preLoaderRoute: typeof AppClipsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/settings': {
       id: '/app/settings'
       path: '/settings'
@@ -187,19 +192,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/clips/': {
+      id: '/app/clips/'
+      path: '/clips'
+      fullPath: '/app/clips/'
+      preLoaderRoute: typeof AppClipsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/clips/$id': {
+      id: '/app/clips/$id'
+      path: '/clips/$id'
+      fullPath: '/app/clips/$id'
+      preLoaderRoute: typeof AppClipsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
-  AppClipsRoute: typeof AppClipsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppClipsIdRoute: typeof AppClipsIdRoute
+  AppClipsIndexRoute: typeof AppClipsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppClipsRoute: AppClipsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppClipsIdRoute: AppClipsIdRoute,
+  AppClipsIndexRoute: AppClipsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
