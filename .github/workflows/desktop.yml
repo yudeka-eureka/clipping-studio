@@ -21,7 +21,7 @@ env:
 
 jobs:
   check:
-    name: Tests (Linux)
+    name: Build Tests (Linux)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -99,13 +99,6 @@ jobs:
             target: aarch64-apple-darwin
             bundles: app,dmg
             facetrack: true
-          - name: macOS Intel
-            # Cross-compiled on Apple silicon. MediaPipe publishes no Intel-Mac build, so this
-            # installer has no face tracker (the app greys out the Face focus layout).
-            os: macos-latest
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-            facetrack: false
           - name: Windows x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
